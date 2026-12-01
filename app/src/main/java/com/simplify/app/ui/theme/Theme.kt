@@ -1,58 +1,107 @@
 package com.simplify.app.ui.theme
 
-import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
+import android.provider.Settings
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
+/**
+ * Motion tokens. When the user has turned animations off (Developer options or
+ * Accessibility › Remove animations), [reduced] is true and every spec snaps.
+ */
+@Immutable
+data class SimplifyMotion(val reduced: Boolean) {
+    /** Design easing: cubic-bezier(0.16, 1, 0.3, 1) — quick out, soft landing. */
+    val easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+    val short = 200
+    val medium = 320
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+    fun <T> standard(durationMs: Int = short): AnimationSpec<T> =
+        if (reduced) snap() else tween(durationMs, easing = easing)
+}
 
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-)
+private val LocalColors = staticCompositionLocalOf { SimplifyColors() }
+private val LocalTypography = staticCompositionLocalOf { SimplifyTypography() }
+private val LocalShapes = staticCompositionLocalOf { SimplifyShapes() }
+private val LocalSpacing = staticCompositionLocalOf { SimplifySpacing() }
+private val LocalSizes = staticCompositionLocalOf { SimplifySizes() }
+private val LocalShadows = staticCompositionLocalOf { SimplifyColors().shadows() }
+private val LocalMotion = staticCompositionLocalOf { SimplifyMotion(reduced = false) }
 
+/** Entry point for every design token: `SimplifyTheme.colors.primary`, `SimplifyTheme.type.label` … */
+object SimplifyTheme {
+    val colors: SimplifyColors @Composable @ReadOnlyComposable get() = LocalColors.current
+    val type: SimplifyTypography @Composable @ReadOnlyComposable get() = LocalTypography.current
+    val shapes: SimplifyShapes @Composable @ReadOnlyComposable get() = LocalShapes.current
+    val spacing: SimplifySpacing @Composable @ReadOnlyComposable get() = LocalSpacing.current
+    val sizes: SimplifySizes @Composable @ReadOnlyComposable get() = LocalSizes.current
+    val shadows: SimplifyShadows @Composable @ReadOnlyComposable get() = LocalShadows.current
+    val motion: SimplifyMotion @Composable @ReadOnlyComposable get() = LocalMotion.current
+}
+
+/**
+ * Simplify is light-only: the receipt-paper look has no dark variant in the design,
+ * and dynamic (wallpaper) colour is off so the brand palette always shows.
+ */
 @Composable
-fun SimplifyTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+fun SimplifyTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
+    val colors = remember { SimplifyColors() }
+    val typography = remember { SimplifyTypography() }
+    val sizes = remember { SimplifySizes() }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
+    val materialColors = lightColorScheme(
+        primary = colors.primary,
+        onPrimary = colors.onPrimary,
+        secondary = colors.accent,
+        onSecondary = colors.onAccent,
+        tertiary = colors.chip,
+        onTertiary = colors.onChip,
+        background = colors.background,
+        onBackground = colors.text,
+        surface = colors.surface,
+        onSurface = colors.text,
+        surfaceVariant = colors.surfaceSunken,
+        onSurfaceVariant = colors.textSecondary,
+        surfaceContainer = colors.surface,
+        surfaceContainerLow = colors.surface,
+        surfaceContainerHigh = colors.surface,
+        outline = colors.border,
+        outlineVariant = colors.divider,
+        error = colors.warning,
+        onError = colors.onWarning,
+        scrim = colors.text.copy(alpha = 0.5f),
     )
+
+    CompositionLocalProvider(
+        LocalColors provides colors,
+        LocalTypography provides typography,
+        LocalShapes provides remember { SimplifyShapes() },
+        LocalSpacing provides remember { SimplifySpacing() },
+        LocalSizes provides sizes,
+        LocalShadows provides remember(colors) { colors.shadows() },
+        LocalMotion provides SimplifyMotion(reducedMotion),
+        LocalMinimumInteractiveComponentSize provides sizes.touchTarget,
+    ) {
+        MaterialTheme(
+            colorScheme = materialColors,
+            typography = remember(typography) { typography.toMaterial() },
+            shapes = MaterialShapes,
+            content = content,
+        )
+    }
 }
