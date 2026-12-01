@@ -17,8 +17,10 @@ import androidx.compose.ui.unit.dp
  *
  * Who gets one (design rule):
  *  - buttons and chips with a border or fill → [SimplifyShadows.small] / [SimplifyShadows.large]
- *  - receipt cards → [SimplifyShadows.receipt] on the zigzag shape
+ *  - big receipt cards only (Summary, Budget, Welcome, sheets) → [SimplifyShadows.receipt]
  *  - never: icon-only buttons, list rows, tabs, toggles, icon tiles, bars
+ *  - never on dark green surfaces (e.g. the toast's Undo button)
+ *  - never on AI answer cards or chat bubbles
  */
 @Immutable
 data class HardShadow(val offset: Dp, val color: Color)

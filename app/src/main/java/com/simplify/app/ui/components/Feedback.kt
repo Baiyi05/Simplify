@@ -45,8 +45,8 @@ fun boldLead(lead: String, rest: String): AnnotatedString = buildAnnotatedString
 
 /**
  * Dark green toast with a mustard stripe, Undo and dismiss.
- * Announced politely by TalkBack. Undo is outlined on dark green and, like the design,
- * has no shadow (a shadow there would vanish into the green).
+ * Announced politely by TalkBack. Undo is outlined but has no shadow:
+ * nothing on a dark green surface gets a hard shadow.
  */
 @Composable
 fun SimplifyToast(

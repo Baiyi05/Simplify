@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.simplify.app.R
 import com.simplify.app.ui.theme.SimplifyTheme
 
-/** Your question: green block on the right, up to 80% wide. Square, no shadow. */
+/** Your question: green block on the right, up to 80% wide. Square, no shadow (dark green surface). */
 @Composable
 fun UserBubble(text: String, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -41,12 +41,16 @@ fun UserBubble(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun highlightStyle(): SpanStyle = SpanStyle(background = SimplifyTheme.colors.highlight, fontWeight = FontWeight.Bold)
 
-/** Simplify AI's answer: a receipt with "SIMPLIFY AI ····· 09:41" across the top. */
+/**
+ * Simplify AI's answer: a receipt with "SIMPLIFY AI ····· 09:41" across the top.
+ * Flat, like the design — the receipt shadow is only for the big receipt cards.
+ */
 @Composable
 fun AiAnswerCard(time: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val t = SimplifyTheme.type
     ReceiptCard(
         modifier,
+        shadow = false,
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 22.dp),
     ) {
         Row(

@@ -25,7 +25,9 @@ import com.simplify.app.ui.theme.SimplifyTheme
 import com.simplify.app.ui.theme.hardShadow
 
 /**
- * Receipt-paper card: zigzag bottom edge and the green hard receipt shadow.
+ * Receipt-paper card: zigzag bottom edge and, for the big receipt cards (Summary,
+ * Budget, Welcome), the green hard receipt shadow.
+ * [shadow] = false for small receipts that the design draws flat (AI answers).
  * [onGreen] uses the darker shadow for cards sitting on the green header (widget).
  *
  * The shadow is drawn behind the card (no extra layer, no blur), so long lists scroll smoothly.
@@ -33,6 +35,7 @@ import com.simplify.app.ui.theme.hardShadow
 @Composable
 fun ReceiptCard(
     modifier: Modifier = Modifier,
+    shadow: Boolean = true,
     onGreen: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(
         start = SimplifyTheme.spacing.cardPadding,
@@ -43,11 +46,11 @@ fun ReceiptCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = SimplifyTheme.shapes.receipt
-    val shadow = if (onGreen) SimplifyTheme.shadows.receiptOnGreen else SimplifyTheme.shadows.receipt
+    val hard = if (onGreen) SimplifyTheme.shadows.receiptOnGreen else SimplifyTheme.shadows.receipt
     Column(
         modifier
             .fillMaxWidth()
-            .hardShadow(shadow, shape)
+            .then(if (shadow) Modifier.hardShadow(hard, shape) else Modifier)
             .clip(shape)
             .background(SimplifyTheme.colors.surface)
             .padding(contentPadding),
