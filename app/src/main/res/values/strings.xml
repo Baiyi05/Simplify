@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">Simplify</string>
+
+    <!-- Budget status, said in words (the stamp is decoration only) -->
+    <string name="budget_on_track">On track</string>
+    <string name="budget_near_limit">Near limit</string>
+    <string name="budget_limit_reached">Limit reached</string>
+    <string name="budget_over">Over budget</string>
+
+    <string name="budget_bar_description">%1$d%% of budget used. %2$s.</string>
+
+    <!-- Summary stamp, two lines -->
+    <string name="stamp_on_track">ON\nTRACK</string>
+    <string name="stamp_near_limit">NEAR\nLIMIT</string>
+    <string name="stamp_limit_reached">LIMIT\nREACHED</string>
+    <string name="stamp_over">OVER\nBUDGET</string>
 </resources>

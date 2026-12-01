@@ -7,7 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import android.graphics.Color as AndroidColor
 import com.simplify.app.ui.theme.SimplifyTheme
-import com.simplify.app.ui.theme.ThemeShowcase
+import com.simplify.app.ui.screens.themepreview.ThemeShowcaseScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SimplifyTheme {
                 // Step 1: theme review. Replaced by the NavGraph in step 3.
-                ThemeShowcase()
+                ThemeShowcaseScreen()
             }
         }
     }

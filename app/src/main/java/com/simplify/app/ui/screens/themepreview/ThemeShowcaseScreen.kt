@@ -1,4 +1,4 @@
-package com.simplify.app.ui.theme
+package com.simplify.app.ui.screens.themepreview
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,55 +11,68 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.simplify.app.ui.components.BrandTopBar
+import com.simplify.app.ui.components.BudgetBar
+import com.simplify.app.ui.components.BudgetBarSize
+import com.simplify.app.ui.components.BudgetStatusLabel
+import com.simplify.app.ui.components.ScreenScaffold
+import com.simplify.app.ui.components.Stamp
+import com.simplify.app.ui.theme.HardShadow
+import com.simplify.app.ui.theme.SimplifyTheme
+import com.simplify.app.ui.theme.budgetStatus
+import com.simplify.app.ui.theme.hardShadow
 
 /**
  * Step-1 review screen: every theme token on one scrolling page.
  * Temporary — replaced by the real navigation in step 3.
  */
+
+private const val LIMIT_SEN = 120_000L // RM 1,200
+private val CASES = listOf(
+    "45%" to 54_000L,
+    "80%" to 96_000L,
+    "99.9%" to 119_880L,
+    "100%" to 120_000L,
+    "100.4%" to 120_480L,
+    "118%" to 141_600L,
+)
+
+private fun rm(sen: Long) = "%,d.%02d".format(sen / 100, sen % 100)
+
 @Composable
-fun ThemeShowcase() {
+fun ThemeShowcaseScreen() {
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     val s = SimplifyTheme.spacing
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(c.background)
-            .verticalScroll(rememberScrollState())
+    ScreenScaffold(
+        statusBarOnGreen = true,
+        topBar = {
+            BrandTopBar { Text("THEME │ STEP 1", style = t.amountSmall, color = c.onHeader) }
+        },
     ) {
-        // Header + checker strip
-        Column(
-            Modifier.fillMaxWidth().background(c.header).statusBarsPadding()
-                .padding(horizontal = s.screenGutter, vertical = s.xl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("SIMPLIFY", style = t.wordmarkHero, color = c.onHeader)
-            Text("THEME │ STEP 1", style = t.kicker, color = c.onHeader)
-        }
-        Spacer(Modifier.height(SimplifyTheme.sizes.checkerHeight).fillMaxWidth().background(c.header.copy(alpha = 0.35f)))
+        Column(Modifier.padding(vertical = s.xxxl), verticalArrangement = Arrangement.spacedBy(s.huge)) {
+            BudgetStates()
 
-        Column(Modifier.padding(s.screenGutter).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(s.xxxl)) {
             Section("Colours") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(s.md), verticalArrangement = Arrangement.spacedBy(s.md)) {
                     listOf(
@@ -100,26 +113,7 @@ fun ThemeShowcase() {
                 TypeRow("buttonPrimary", t.buttonPrimary, "CONTINUE WITH GOOGLE")
                 TypeRow("label", t.label, "MONTHLY BUDGET (RM)", c.textSecondary)
                 TypeRow("meta", t.meta, "24 NOV │ FOOD", c.textSecondary)
-                TypeRow("amount / stat", t.stat, "357.40  1,200  6")
-            }
-
-            Section("Budget levels") {
-                listOf(45, 80, 92, 100, 118).forEach { pct ->
-                    val bar = budgetLevel(pct)
-                    val stamp = stampLevel(pct)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.lg)) {
-                        Text("$pct%", style = t.amount, color = c.text, modifier = Modifier.width(44.dp))
-                        Box(Modifier.weight(1f).height(SimplifyTheme.sizes.barCategory).background(c.barTrack)) {
-                            Box(Modifier.fillMaxWidth(pct.coerceAtMost(100) / 100f).height(SimplifyTheme.sizes.barCategory).background(c.budgetBar(bar)))
-                        }
-                        val sc = c.stamp(stamp)
-                        Text(
-                            when (stamp) { BudgetLevel.OnTrack -> "ON TRACK"; BudgetLevel.NearLimit -> "NEAR LIMIT"; BudgetLevel.Over -> "OVER BUDGET" },
-                            style = t.tag, color = sc.ink,
-                            modifier = Modifier.background(sc.fill).border(SimplifyTheme.sizes.hairline, sc.ink).padding(horizontal = s.sm, vertical = s.xs),
-                        )
-                    }
-                }
+                TypeRow("stat", t.stat, "357.40  1,200  6")
             }
 
             Section("Hard shadows (press them)") {
@@ -130,28 +124,63 @@ fun ThemeShowcase() {
                 }
             }
 
-            Section("Receipt card") {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .hardShadow(SimplifyTheme.shadows.receipt, SimplifyTheme.shapes.receipt)
-                        .clip(SimplifyTheme.shapes.receipt)
-                        .background(c.surface)
-                        .padding(start = s.cardPadding, end = s.cardPadding, top = s.cardPaddingTop, bottom = s.cardPaddingBottom)
-                ) {
-                    Text("Spent in November", style = t.bodySmall, color = c.textSecondary)
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(s.sm)) {
-                        Text("RM", style = t.currency, color = c.text, modifier = Modifier.padding(bottom = s.xs))
-                        Text("842.60", style = t.amountHero, color = c.heading)
-                    }
-                    Text("Know where every ringgit goes.", style = t.tagline, color = c.heading, modifier = Modifier.padding(top = s.lg))
-                }
-            }
-
             Text(
                 if (SimplifyTheme.motion.reduced) "Reduced motion: ON (animations snap)" else "Reduced motion: off",
                 style = t.meta, color = c.textSecondary,
             )
             Spacer(Modifier.height(s.huge))
+        }
+    }
+}
+
+/** Pick a spend level; the Summary receipt, stamp, bar and label all follow one BudgetStatus. */
+@Composable
+private fun BudgetStates() {
+    val c = SimplifyTheme.colors
+    val t = SimplifyTheme.type
+    val s = SimplifyTheme.spacing
+    var selected by rememberSaveable { mutableIntStateOf(2) }
+    val spent = CASES[selected].second
+    val status = budgetStatus(spent, LIMIT_SEN)
+
+    Section("Budget states (tap a level)") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(s.md), verticalArrangement = Arrangement.spacedBy(s.md)) {
+            CASES.forEachIndexed { i, (label, _) ->
+                SelectChip(label, selected == i) { selected = i }
+            }
+        }
+        Spacer(Modifier.height(s.xs))
+
+        // Summary receipt
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .hardShadow(SimplifyTheme.shadows.receipt, SimplifyTheme.shapes.receipt)
+                .clip(SimplifyTheme.shapes.receipt)
+                .background(c.surface)
+        ) {
+            Column(Modifier.padding(start = s.cardPadding, end = s.cardPadding, top = s.cardPaddingTop, bottom = s.cardPaddingBottom)) {
+                Text("Spent in November", style = t.bodySmall, color = c.textSecondary)
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(s.sm), modifier = Modifier.padding(top = s.xs)) {
+                    Text("RM", style = t.currency, color = c.text, modifier = Modifier.padding(bottom = s.xs))
+                    Text(rm(spent), style = t.amountHero, color = c.heading)
+                }
+                BudgetBar(status, Modifier.padding(top = s.xl), size = BudgetBarSize.Summary)
+                BudgetStatusLabel(status, Modifier.padding(top = s.sm))
+                Text("of RM ${rm(LIMIT_SEN)} budget", style = t.bodySmall, color = c.textSecondary)
+            }
+            Stamp(status.level, Modifier.align(Alignment.TopEnd).padding(end = s.xl, top = s.md))
+        }
+
+        Spacer(Modifier.height(s.md))
+        // Every level at once: thin bar + words, from the same status
+        CASES.forEach { (label, sen) ->
+            val st = budgetStatus(sen, LIMIT_SEN)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.lg)) {
+                Text(label, style = t.amount, color = c.textSecondary, modifier = Modifier.width(56.dp))
+                BudgetBar(st, Modifier.weight(1f))
+                BudgetStatusLabel(st, Modifier.width(150.dp))
+            }
         }
     }
 }
@@ -180,6 +209,24 @@ private fun TypeRow(name: String, style: TextStyle, sample: String, color: Color
     }
 }
 
+/** Selected = shadow gone, moved 2dp (same rule as pressed). */
+@Composable
+private fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val c = SimplifyTheme.colors
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        Modifier
+            .height(SimplifyTheme.sizes.touchTarget)
+            .hardShadow(SimplifyTheme.shadows.small, pressed = selected || pressed, pressOffset = SimplifyTheme.shadows.pressOffset)
+            .background(if (selected) c.primary else c.chip)
+            .border(SimplifyTheme.sizes.border, c.border)
+            .clickable(interactionSource = source, indication = null, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = SimplifyTheme.spacing.xl),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = SimplifyTheme.type.buttonChip, color = if (selected) c.onPrimary else c.onChip) }
+}
+
 @Composable
 private fun PressDemo(label: String, shadow: HardShadow, fill: Color, ink: Color, border: Color?, modifier: Modifier) {
     val source = remember { MutableInteractionSource() }
@@ -198,5 +245,5 @@ private fun PressDemo(label: String, shadow: HardShadow, fill: Color, ink: Color
 @Preview(showBackground = true, heightDp = 1600)
 @Composable
 private fun ThemeShowcasePreview() {
-    SimplifyTheme { ThemeShowcase() }
+    SimplifyTheme { ThemeShowcaseScreen() }
 }

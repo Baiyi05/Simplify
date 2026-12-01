@@ -97,16 +97,21 @@ data class SimplifyColors(
     val toastAction: Color = Palette.Mist,
     val toastStripe: Color = Palette.Mustard,
 
-    // Budget bars
+    // Budget bars (level rules: BudgetStatus.kt)
     val barTrack: Color = Palette.Sand,
-    val budgetOk: Color = Palette.Tan,            // < 80 %
-    val budgetNear: Color = Palette.Mustard,      // 80–99 %
-    val budgetOver: Color = Palette.Chili,        // ≥ 100 %
+    val budgetOk: Color = Palette.Tan,            // ON TRACK      < 80 %
+    val budgetNear: Color = Palette.Mustard,      // NEAR LIMIT    80–99 %
+    val budgetOver: Color = Palette.Chili,        // LIMIT REACHED = 100 %, OVER BUDGET > 100 %
 
-    // Stamp: ring + text colour, optional fill
+    // Stamp: ring + words in [StampColors.ink], optional [StampColors.fill]
     val stampOnTrack: StampColors = StampColors(ink = Palette.Kopi, fill = Color.Transparent),
     val stampNearLimit: StampColors = StampColors(ink = Palette.Ink, fill = Palette.Mustard),
     val stampOver: StampColors = StampColors(ink = Palette.Chili, fill = Color.Transparent),
+    val stampGap: Color = Palette.Receipt,        // paper band between the two rings
+
+    // Checker strip under the green header
+    val checkerInk: Color = Palette.Kopi,
+    val checkerPaper: Color = Palette.Paper,
 
     // Categories
     val food: CategoryColors = CategoryColors(Palette.FoodBg, Palette.FoodInk),
@@ -116,35 +121,3 @@ data class SimplifyColors(
     val bills: CategoryColors = CategoryColors(Palette.BillsBg, Palette.BillsInk),
     val other: CategoryColors = CategoryColors(Palette.OtherBg, Palette.OtherInk),
 )
-
-/** Budget level, decided once here so every bar, flag and stamp agrees. */
-enum class BudgetLevel { OnTrack, NearLimit, Over }
-
-/**
- * Bars and flags: < 80 % on track, 80–99 % near, ≥ 100 % over.
- * (The Summary stamp uses [stampLevel], which only turns red *above* 100 %.)
- */
-fun budgetLevel(percentUsed: Int): BudgetLevel = when {
-    percentUsed >= 100 -> BudgetLevel.Over
-    percentUsed >= 80 -> BudgetLevel.NearLimit
-    else -> BudgetLevel.OnTrack
-}
-
-/** Summary stamp: ON TRACK < 80 %, NEAR LIMIT 80–100 %, OVER BUDGET > 100 %. */
-fun stampLevel(percentUsed: Int): BudgetLevel = when {
-    percentUsed > 100 -> BudgetLevel.Over
-    percentUsed >= 80 -> BudgetLevel.NearLimit
-    else -> BudgetLevel.OnTrack
-}
-
-fun SimplifyColors.budgetBar(level: BudgetLevel): Color = when (level) {
-    BudgetLevel.OnTrack -> budgetOk
-    BudgetLevel.NearLimit -> budgetNear
-    BudgetLevel.Over -> budgetOver
-}
-
-fun SimplifyColors.stamp(level: BudgetLevel): StampColors = when (level) {
-    BudgetLevel.OnTrack -> stampOnTrack
-    BudgetLevel.NearLimit -> stampNearLimit
-    BudgetLevel.Over -> stampOver
-}
