@@ -79,6 +79,10 @@ data class SimplifyColors(
     val destructive: Color = Palette.Danger,
     val onDestructive: Color = Palette.White,
 
+    // Text highlight in AI answers (mustard at 60 %)
+    val highlight: Color = Palette.Mustard.copy(alpha = 0.6f),
+    val scrim: Color = Palette.Ink.copy(alpha = 0.5f),
+
     // Signals — red is for warnings only
     val warning: Color = Palette.Chili,
     val onWarning: Color = Palette.Paper,

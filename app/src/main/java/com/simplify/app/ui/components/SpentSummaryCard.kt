@@ -1,0 +1,118 @@
+package com.simplify.app.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import com.simplify.app.R
+import com.simplify.app.ui.theme.BudgetLevel
+import com.simplify.app.ui.theme.BudgetStatus
+import com.simplify.app.ui.theme.SimplifyTheme
+
+/** Design rule: up to 7 characters at 50sp ("842.60"), 8 at 42sp ("1,104.00"), longer at 36sp. */
+@Composable
+fun heroAmountStyle(amount: String): TextStyle = when {
+    amount.length <= 7 -> SimplifyTheme.type.amountHero
+    amount.length == 8 -> SimplifyTheme.type.amountLarge
+    else -> SimplifyTheme.type.amountMedium
+}
+
+/**
+ * "RM 842.60" — small mono RM, big slab number, sharing a baseline.
+ * Size follows [heroAmountStyle]; if it still doesn't fit (very large font setting),
+ * it steps down further instead of overlapping what's beside it.
+ */
+@Composable
+fun HeroAmount(amount: String, color: Color, modifier: Modifier = Modifier) {
+    val c = SimplifyTheme.colors
+    val style = heroAmountStyle(amount)
+    val description = stringResource(R.string.amount_spent_description, amount)
+    Row(
+        modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.sm),
+    ) {
+        Text(
+            stringResource(R.string.currency_rm),
+            style = SimplifyTheme.type.currency,
+            color = c.text,
+            modifier = Modifier.alignByBaseline().clearAndSetSemantics { },
+        )
+        BasicText(
+            amount,
+            style = style.copy(color = color),
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = style.fontSize, stepSize = 1.sp),
+            modifier = Modifier.weight(1f, fill = false).alignByBaseline().clearAndSetSemantics { },
+        )
+    }
+}
+
+@Immutable
+data class SummaryStat(val value: String, val label: String)
+
+/** One number + UPPERCASE label ("357.40 / RM LEFT"). */
+@Composable
+fun StatBlock(stat: SummaryStat, modifier: Modifier = Modifier) {
+    Column(
+        modifier.semantics(mergeDescendants = true) { },
+        verticalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.xs),
+    ) {
+        Text(stat.value, style = SimplifyTheme.type.stat, color = SimplifyTheme.colors.text, maxLines = 1)
+        Text(stat.label.uppercase(), style = SimplifyTheme.type.label, color = SimplifyTheme.colors.textSecondary)
+    }
+}
+
+/**
+ * The Summary receipt: title, hero amount, budget bar, status in words, three stats,
+ * and the rotated stamp in the top-right corner.
+ *
+ * The title and amount rows stop short of the stamp ([stampReserve]), so a long
+ * amount like 1,200.00 shrinks instead of running under LIMIT REACHED.
+ */
+@Composable
+fun SpentSummaryCard(
+    title: String,
+    amount: String,
+    status: BudgetStatus,
+    stats: List<SummaryStat>,
+    modifier: Modifier = Modifier,
+) {
+    val c = SimplifyTheme.colors
+    val s = SimplifyTheme.spacing
+    val stampInsetEnd = s.xl
+    val stampInsetTop = s.md
+    val reserve: Dp = SimplifyTheme.sizes.stamp + stampInsetEnd - s.cardPadding + s.sm
+    // Design: green while on track, ink once near/at/over the limit.
+    val amountColor = if (status.level == BudgetLevel.OnTrack) c.heading else c.text
+
+    Box(modifier.fillMaxWidth()) {
+        ReceiptCard {
+            Text(title, style = SimplifyTheme.type.bodySmall, color = c.textSecondary, modifier = Modifier.padding(end = reserve))
+            HeroAmount(amount, amountColor, Modifier.padding(top = s.xs, end = reserve))
+            BudgetBar(status, Modifier.padding(top = s.xl), size = BudgetBarSize.Summary)
+            BudgetStatusLabel(status, Modifier.padding(top = s.sm))
+            Row(Modifier.fillMaxWidth().padding(top = s.xl), horizontalArrangement = Arrangement.spacedBy(s.md)) {
+                stats.forEach { StatBlock(it, Modifier.weight(1f)) }
+            }
+        }
+        Stamp(status.level, Modifier.align(Alignment.TopEnd).padding(end = stampInsetEnd, top = stampInsetTop))
+    }
+}

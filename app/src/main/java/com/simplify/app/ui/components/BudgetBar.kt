@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import com.simplify.app.R
+import com.simplify.app.ui.theme.BudgetLevel
 import com.simplify.app.ui.theme.BudgetStatus
 import com.simplify.app.ui.theme.SimplifyTheme
 import com.simplify.app.ui.theme.budgetBar
@@ -33,6 +34,8 @@ fun BudgetBar(
     status: BudgetStatus,
     modifier: Modifier = Modifier,
     size: BudgetBarSize = BudgetBarSize.Thin,
+    /** Fill length; defaults to share of budget. Summary rows pass share of spending instead. */
+    fraction: Float = status.barFraction,
 ) {
     val colors = SimplifyTheme.colors
     val sizes = SimplifyTheme.sizes
@@ -56,7 +59,7 @@ fun BudgetBar(
         Box(
             Modifier
                 .fillMaxHeight()
-                .fillMaxWidth(status.barFraction)
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .background(colors.budgetBar(status.level))
         )
     }
@@ -66,8 +69,7 @@ fun BudgetBar(
 @Composable
 fun BudgetStatusLabel(status: BudgetStatus, modifier: Modifier = Modifier) {
     val colors = SimplifyTheme.colors
-    val warn = status.level == com.simplify.app.ui.theme.BudgetLevel.LimitReached ||
-        status.level == com.simplify.app.ui.theme.BudgetLevel.Over
+    val warn = status.level == BudgetLevel.LimitReached || status.level == BudgetLevel.Over
     Text(
         text = "${status.percent}% · " + stringResource(status.level.label).uppercase(),
         style = SimplifyTheme.type.amountSmall,

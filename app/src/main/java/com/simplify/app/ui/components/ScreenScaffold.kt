@@ -26,6 +26,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.core.view.WindowCompat
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.simplify.app.R
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /**
@@ -76,12 +82,13 @@ private fun ScrollingBody(inner: PaddingValues, content: @Composable ColumnScope
 /**
  * Green brand bar (Summary-style): SIMPLIFY on the left, [trailing] on the right,
  * checker strip underneath. The green runs up behind the status bar.
+ * Opaque and drawn above the scrolling body, so nothing shows through the strip.
  */
 @Composable
 fun BrandTopBar(modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
     val colors = SimplifyTheme.colors
     val spacing = SimplifyTheme.spacing
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().zIndex(1f).background(colors.background)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -92,7 +99,7 @@ fun BrandTopBar(modifier: Modifier = Modifier, trailing: @Composable () -> Unit 
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                "SIMPLIFY",
+                stringResource(R.string.brand_wordmark),
                 style = SimplifyTheme.type.wordmark,
                 color = colors.onHeader,
                 modifier = Modifier.semantics { heading() },
@@ -100,6 +107,65 @@ fun BrandTopBar(modifier: Modifier = Modifier, trailing: @Composable () -> Unit 
             trailing()
         }
         CheckerStrip()
+    }
+}
+
+/** Welcome header: big centred wordmark, kicker line, checker strip. */
+@Composable
+fun BrandHero(modifier: Modifier = Modifier) {
+    val colors = SimplifyTheme.colors
+    Column(modifier.fillMaxWidth().zIndex(1f).background(colors.background)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.header)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                stringResource(R.string.brand_wordmark),
+                style = SimplifyTheme.type.wordmarkHero,
+                color = colors.onHeader,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(stringResource(R.string.brand_kicker), style = SimplifyTheme.type.kicker, color = colors.onHeader, textAlign = TextAlign.Center)
+        }
+        CheckerStrip()
+    }
+}
+
+/**
+ * Cream screen header: optional back button, slab title, optional mono subtitle,
+ * trailing actions, tan dashed rule underneath. Sits behind the status bar (dark icons).
+ */
+@Composable
+fun ScreenHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val colors = SimplifyTheme.colors
+    val spacing = SimplifyTheme.spacing
+    Column(modifier.fillMaxWidth().zIndex(1f).background(colors.background).windowInsetsPadding(WindowInsets.statusBars)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = spacing.screenGutter, end = spacing.screenGutter, top = spacing.xl, bottom = spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.xl),
+        ) {
+            if (onBack != null) BackButton(onBack)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = SimplifyTheme.type.screenTitle, color = colors.heading, modifier = Modifier.semantics { heading() })
+                if (subtitle != null) {
+                    Text(subtitle, style = SimplifyTheme.type.meta, color = colors.textSecondary, modifier = Modifier.padding(top = 3.dp))
+                }
+            }
+            actions()
+        }
+        DashedDivider()
     }
 }
 

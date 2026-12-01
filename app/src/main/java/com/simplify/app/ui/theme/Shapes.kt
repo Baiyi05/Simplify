@@ -14,28 +14,43 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
+enum class TornEdge { Bottom, Top }
+
 /**
- * Torn-receipt edge: square top, zigzag bottom.
+ * Torn-receipt paper: one straight edge, one zigzag edge.
  * Matches the design's clip-path — 20 teeth across the width, 8dp deep.
+ * [TornEdge.Bottom] for cards, [TornEdge.Top] for bottom sheets.
  */
 class ReceiptShape(
+    private val edge: TornEdge = TornEdge.Bottom,
     private val teeth: Int = 20,
     private val toothDepth: Dp = 8.dp,
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val depth = with(density) { toothDepth.toPx() }
         val half = size.width / (teeth * 2)
-        val path = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(size.width, 0f)
-            lineTo(size.width, size.height)
-            // Walk right → left: valley, point, valley, point …
-            for (i in 1..teeth * 2) {
-                val x = size.width - half * i
-                val y = if (i % 2 == 1) size.height - depth else size.height
-                lineTo(x, y)
+        val path = Path()
+        when (edge) {
+            TornEdge.Bottom -> path.apply {
+                moveTo(0f, 0f)
+                lineTo(size.width, 0f)
+                lineTo(size.width, size.height)
+                // right → left: valley, point, valley, point …
+                for (i in 1..teeth * 2) {
+                    lineTo(size.width - half * i, if (i % 2 == 1) size.height - depth else size.height)
+                }
+                close()
             }
-            close()
+            TornEdge.Top -> path.apply {
+                moveTo(0f, 0f)
+                // left → right: valley, point, valley, point …
+                for (i in 1..teeth * 2) {
+                    lineTo(half * i, if (i % 2 == 1) depth else 0f)
+                }
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
         }
         return Outline.Generic(path)
     }
@@ -49,6 +64,7 @@ class ReceiptShape(
 data class SimplifyShapes(
     val none: Shape = RectangleShape,               // buttons, chips, inputs, bars, cards
     val receipt: Shape = ReceiptShape(),            // receipt cards
+    val receiptTop: Shape = ReceiptShape(TornEdge.Top), // bottom sheets
     val tileLarge: Shape = RoundedCornerShape(10.dp), // 32–34dp category / feature tiles
     val tileSmall: Shape = RoundedCornerShape(8.dp),  // 30dp tiles in Summary rows
     val tileWidget: Shape = RoundedCornerShape(7.dp), // 26dp tiles inside the widget

@@ -1,6 +1,7 @@
 package com.simplify.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -27,19 +28,19 @@ fun CheckerStrip(modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .height(sizes.checkerHeight)
+            .background(colors.checkerPaper) // opaque even before the first draw
             .clearAndSetSemantics { }
     ) {
         // Whole pixels per square, so neighbouring squares never leave hairline seams.
         val cell = (sizes.checkerTile.toPx() / 2).roundToInt().coerceAtLeast(1).toFloat()
-        drawRect(colors.checkerPaper)
         clipRect {
             val cols = ceil(size.width / cell).toInt()
             val rows = ceil(size.height / cell).toInt()
             for (row in 0 until rows) {
                 for (col in 0 until cols) {
-                    if ((row + col) % 2 == 1) {
-                        drawRect(colors.checkerInk, Offset(col * cell, row * cell), Size(cell, cell))
-                    }
+                    // Every square is painted: green or cream. Nothing is left see-through.
+                    val color = if ((row + col) % 2 == 1) colors.checkerInk else colors.checkerPaper
+                    drawRect(color, Offset(col * cell, row * cell), Size(cell, cell))
                 }
             }
         }

@@ -7,7 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import android.graphics.Color as AndroidColor
 import com.simplify.app.ui.theme.SimplifyTheme
-import com.simplify.app.ui.screens.themepreview.ThemeShowcaseScreen
+import com.simplify.app.ui.screens.gallery.GalleryScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,8 +20,8 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             SimplifyTheme {
-                // Step 1: theme review. Replaced by the NavGraph in step 3.
-                ThemeShowcaseScreen()
+                // Step 2: component gallery. Replaced by the NavGraph in step 3.
+                GalleryScreen()
             }
         }
     }

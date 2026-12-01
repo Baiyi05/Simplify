@@ -77,8 +77,9 @@ data class SimplifyTypography(
     // Alfa Slab One
     val wordmarkHero: TextStyle = display(44, 1f, 0.05f),     // SIMPLIFY on Welcome
     val wordmark: TextStyle = display(22, 1.2f, 0.04f),       // SIMPLIFY in the top bar
-    val amountHero: TextStyle = display(50, 1f).copy(fontFeatureSettings = TABULAR), // Summary total
-    val amountLarge: TextStyle = display(42, 1f).copy(fontFeatureSettings = TABULAR), // detail / near / over
+    val amountHero: TextStyle = display(50, 1f).copy(fontFeatureSettings = TABULAR), // up to 7 characters (842.60)
+    val amountLarge: TextStyle = display(42, 1f).copy(fontFeatureSettings = TABULAR), // 8 characters (1,104.00)
+    val amountMedium: TextStyle = display(36, 1f).copy(fontFeatureSettings = TABULAR), // 9+ characters (12,480.00)
     val screenTitle: TextStyle = display(24, 1.2f),           // h1
     val dialogTitle: TextStyle = display(21, 1.25f),          // sheet + empty-state titles
     val tagline: TextStyle = display(19, 1.25f),              // "Know where every ringgit goes."
@@ -97,6 +98,7 @@ data class SimplifyTypography(
     val buttonPrimary: TextStyle = mono(14, FontWeight.Bold, 0.06f),   // UPPERCASE
     val buttonSecondary: TextStyle = mono(13, FontWeight.SemiBold, 0f),
     val buttonChip: TextStyle = mono(13, FontWeight.Bold, 0f),
+    val buttonStrong: TextStyle = mono(14, FontWeight.Bold, 0f),     // full-width destructive
     val label: TextStyle = mono(12, FontWeight.SemiBold, 0.05f),       // UPPERCASE field + stat labels
     val tag: TextStyle = mono(12, FontWeight.SemiBold, 0.06f, 1f),     // UPPERCASE flags / status pills
     val stamp: TextStyle = mono(12, FontWeight.Bold, 0f, 1.15f),       // UPPERCASE

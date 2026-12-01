@@ -27,6 +27,7 @@ data class HardShadow(val offset: Dp, val color: Color)
 data class SimplifyShadows(
     val small: HardShadow,        // outlined buttons, chips, back button
     val large: HardShadow,        // filled primary button
+    val smallInk: HardShadow,     // small filled buttons on cream (Delete everything)
     val destructive: HardShadow,  // "Delete" outlined button
     val receipt: HardShadow,      // receipt cards
     val receiptOnGreen: HardShadow,
@@ -37,6 +38,7 @@ data class SimplifyShadows(
 internal fun SimplifyColors.shadows() = SimplifyShadows(
     small = HardShadow(2.dp, shadowSmall),
     large = HardShadow(4.dp, shadowLarge),
+    smallInk = HardShadow(2.dp, shadowLarge),
     destructive = HardShadow(2.dp, shadowDestructive),
     receipt = HardShadow(4.dp, receiptShadow),
     receiptOnGreen = HardShadow(4.dp, receiptShadowOnGreen),
