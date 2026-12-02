@@ -9,8 +9,8 @@ import com.simplify.app.data.ai.AiRequestBuilder
 import com.simplify.app.data.ai.AskResponse
 import com.simplify.app.data.ai.FakeAiAnswers
 import com.simplify.app.data.ai.FakeAiApi
-import com.simplify.app.data.fake.FakePaymentRepository
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.ui.components.TableRow
 import com.simplify.app.ui.screens.spending.QuickAddViewModel
 import com.simplify.app.util.Money
@@ -54,7 +54,10 @@ object AskRequests {
     val events = OneShotEvents<String>()
 }
 
-class AskViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
+class AskViewModel(
+    private val ai: AiApi = AiApiProvider.api,
+    private val repo: AccountRepository = Accounts.current,
+) : ViewModel() {
     private var nextKey = 0
     private fun key() = "k${nextKey++}"
 
@@ -91,8 +94,7 @@ class AskViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
     }
 
     private fun ask(q: String) {
-        val payments = FakePaymentRepository.payments.value
-        val request = AiRequestBuilder.ask(q, payments, FakeSummaryData.today, FakeSummaryData.BUDGET, FakeSummaryData::limitFor)
+        val request = request(q)
         val waiting = ChatItem.Waiting(key(), now(), request.recent.size)
         _state.update { it.copy(items = it.items + waiting) }
         viewModelScope.launch {
@@ -112,7 +114,7 @@ class AskViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
         highlight = r.highlight,
         table = r.table.map { TableRow(it.label, Money.format(BigDecimal(it.value.toString()).movePointRight(2).toLong())) },
         basedOn = r.based_on,
-        monthName = FakeSummaryData.currentMonth.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH),
+        monthName = repo.currentMonth().month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH),
     )
 
     /**
@@ -122,13 +124,19 @@ class AskViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
     private fun seed(): List<ChatItem> {
         if (ai !is FakeAiApi) return emptyList()
         val q = "Where did my money go this month?"
-        val req = AiRequestBuilder.ask(q, FakePaymentRepository.payments.value, FakeSummaryData.today, FakeSummaryData.BUDGET, FakeSummaryData::limitFor)
-        val day = FakeSummaryData.today.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH)
+        val req = request(q)
+        val day = repo.today().format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH)
         return listOf(
             ChatItem.Stamp(key(), "$day │ 09:41"),
             ChatItem.Question(key(), q),
             answer(FakeAiAnswers.ask(req), "09:41"),
         )
+    }
+
+    /** The account's payments and this month's budget, as they are now. */
+    private fun request(q: String): com.simplify.app.data.ai.AskRequest {
+        val budget = repo.budgets.value.forMonth(repo.currentMonth())
+        return AiRequestBuilder.ask(q, repo.payments.value, repo.today(), budget.monthlySen) { budget.limit(it) }
     }
 
     private fun now(): String = QuickAddViewModel.now().format(DateTimeFormatter.ofPattern("HH:mm"))

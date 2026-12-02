@@ -6,8 +6,8 @@ import com.simplify.app.data.ai.AiApi
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.QuickAddRequest
-import com.simplify.app.data.fake.FakePaymentRepository
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.data.model.PaymentSource
@@ -16,6 +16,7 @@ import com.simplify.app.util.Money
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +37,8 @@ data class QuickAddUiState(
     /** The AI read the text but found no amount: red notice, REQUIRED tag, red field. */
     val noAmountFound: Boolean = false,
     val readFailed: Boolean = false,
+    val saving: Boolean = false,
+    val saveFailed: Boolean = false,
     val amount: String = "",
     val merchant: String = "",
     val time: LocalDateTime = QuickAddViewModel.now(),
@@ -46,7 +49,7 @@ data class QuickAddUiState(
     val category: Category = Category.Food,
 ) {
     val amountSen: Long? = parseSen(amount)
-    val canSave: Boolean = amountSen != null && amountSen > 0
+    val canSave: Boolean = amountSen != null && amountSen > 0 && !reading && !saving
     val showAmountError: Boolean = noAmountFound && amountSen == null
 }
 
@@ -57,7 +60,10 @@ fun parseSen(text: String): Long? {
     return BigDecimal(t).movePointRight(2).toLong().takeIf { it > 0 }
 }
 
-class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
+class QuickAddViewModel(
+    private val ai: AiApi = AiApiProvider.api,
+    private val repo: AccountRepository = Accounts.current,
+) : ViewModel() {
     private val _state = MutableStateFlow(QuickAddUiState())
     val state: StateFlow<QuickAddUiState> = _state.asStateFlow()
 
@@ -89,7 +95,18 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
     }
 
     fun onText(text: String) {
-        _state.update { it.copy(text = text) }
+        _state.update {
+            it.copy(
+                text = text, reading = text.isNotBlank(), readFailed = false, noAmountFound = false,
+                amount = if (Field.Amount in touched) it.amount else "",
+                merchant = if (Field.Merchant in touched) it.merchant else "",
+                note = if (Field.Note in touched) it.note else "",
+                category = if (Field.Category in touched) it.category else Category.Other,
+                time = if (Field.Time in touched) it.time else now(),
+                dateChoice = if (Field.Time in touched) it.dateChoice else DateChoice.Today,
+                guessedFrom = null,
+            )
+        }
         readJob?.cancel()
         if (text.isBlank()) {
             _state.update { it.copy(reading = false, noAmountFound = false, readFailed = false, guessedFrom = null) }
@@ -113,7 +130,8 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
                         guessedFrom = if (Field.Time in touched) null else guessedPhrase(text),
                         note = if (Field.Note in touched) s.note else r.note ?: s.note,
                         category = if (Field.Category in touched) s.category
-                        else r.category?.let { name -> Category.entries.firstOrNull { it.name == name } } ?: s.category,
+                        else repo.categoryRuleFor(r.merchant ?: s.merchant)
+                            ?: r.category?.let { name -> Category.entries.firstOrNull { it.name == name } } ?: s.category,
                     )
                 }
             } catch (e: AiException) {
@@ -149,23 +167,35 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
      * sends [done] once. A second tap (double tap, or tap during the exit) does nothing.
      */
     fun save() {
-        if (finished) return
+        if (finished || !_state.value.canSave) return
         val s = _state.value
         val sen = s.amountSen ?: return
         finished = true
-        val undo = FakePaymentRepository.add(
-            Payment(
-                id = 0,
-                merchant = s.merchant.trim().ifBlank { s.note.trim().ifBlank { "Payment" } },
-                amountSen = sen,
-                category = s.category,
-                time = s.time,
-                note = s.note.trim(),
-                source = source,
-            )
-        )
-        SpendingToasts.saved(Money.format(sen), s.category, undo)
-        done.send(Unit)
+        readJob?.cancel()
+        _state.update { it.copy(saving = true, saveFailed = false) }
+        viewModelScope.launch {
+            try {
+                val undo = repo.addConfirmed(
+                    Payment(
+                        id = 0,
+                        merchant = s.merchant.trim().ifBlank { s.note.trim().ifBlank { "Payment" } },
+                        amountSen = sen,
+                        category = s.category,
+                        time = s.time,
+                        note = s.note.trim(),
+                        source = source,
+                    )
+                )
+                SpendingToasts.saved(Money.format(sen), s.category, undo)
+                _state.update { it.copy(saving = false) }
+                done.send(Unit)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                finished = false
+                _state.update { it.copy(saving = false, saveFailed = true) }
+            }
+        }
     }
 
     private fun choiceFor(t: LocalDateTime): DateChoice {
@@ -181,8 +211,8 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
         private val MYT: ZoneOffset = ZoneOffset.ofHours(8)
         private val PHRASES = listOf("this morning", "this afternoon", "this evening", "tonight", "last night", "yesterday", "breakfast", "lunch", "dinner")
 
-        /** Demo clock: the design's "now" (24 Nov 2026, 12:30). Step 4 uses the real clock. */
-        fun now(): LocalDateTime = FakeSummaryData.today.atTime(12, 30)
+        /** The account's clock (the demo account stays on the design's day, 24 Nov 2026). */
+        fun now(): LocalDateTime = Accounts.current.now()
 
         fun guessedPhrase(text: String): String? = PHRASES.firstOrNull { text.contains(it, ignoreCase = true) }
     }

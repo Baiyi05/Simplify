@@ -53,10 +53,10 @@ Flash Lite 为 $0.30/$2.50，Flash 为 $1.50/$9.00；实际费用以账户账单
 | `/ask` | JSON：question、month、budget、spent、days_left、by_category、recent | answer、highlight、table、based_on；服务端计算余额，based_on 为本次 recent 条数，月度合计以传入 totals 为准 |
 | `/insights` | JSON：week_start、transactions | notes；仅分析 week_start 起七天内的数据，无记录直接返回空数组且不调用 AI |
 | `/quick-add` | JSON：text、now（需带时区） | amount、merchant、when、category、note、missing |
-| `/parse-statement` | multipart：`file`，TNG PDF | transactions、needs_review；仅提取支出，模糊商家放入 needs_review |
+| `/parse-statement` | JSON：`text`（手机端解锁脱敏后的交易文字）；也支持 multipart `file`，未加密 TNG PDF | transactions、needs_review；仅提取支出，模糊商家放入 needs_review |
 | `/parse-receipt` | multipart：`image`，PNG/JPEG/WebP | date、merchant、amount、category；无法识别必要字段返回 422 |
 
-JSON 请求限制 1 MiB，上传单文件限制 4 MiB；同时检查 MIME 和文件签名。PDF 最多 20 页、提取文字最多 80,000 字符；不支持加密 PDF、无文字扫描件或包含空白/无法提取文字页面的 PDF。
+JSON 请求限制 1 MiB，账单 text 最多 80,000 字符。multipart 单文件限制 4 MiB，检查 MIME 和文件签名；其 PDF 最多 20 页、不支持加密或扫描件。Android 会先在手机上解锁加密账单，然后发送脱敏文字，因此可使用 JSON 路径。
 不得额外上传钱包 ID、电话号码或完整通知文本。JSON 拒绝契约之外的字段。
 手机端在上传图片/PDF 前应遮盖不需要的个人标识；图片和 PDF 提取出的文字会发送给 OpenRouter 和模型提供方，PDF 文件本身不会上传给它们。服务器会过滤常见钱包/账户/电话标题行和电话格式，但不能保证识别所有个人标识。
 

@@ -61,8 +61,9 @@ class RealAiApi(
         )
     }
 
-    override suspend fun parseStatement(pdf: ByteArray, fileName: String): ParseStatementResponse {
-        val response = upload<ParseStatementResponse>("parse-statement", "file", pdf, "application/pdf", "statement.pdf")
+    override suspend fun parseStatement(text: String, fileName: String): ParseStatementResponse {
+        if (text.isBlank() || text.length > 80_000) throw AiException("Statement text must be between 1 and 80,000 characters")
+        val response = postJson<ParseStatementRequest, ParseStatementResponse>("parse-statement", ParseStatementRequest(text))
         (response.transactions.map { it.date to it.amount } + response.needs_review.map { it.date to it.amount }).forEach { (date, amount) ->
             try { LocalDate.parse(date) }
             catch (_: java.time.format.DateTimeParseException) { throw AiException("Invalid AI date") }

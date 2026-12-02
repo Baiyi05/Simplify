@@ -6,8 +6,9 @@ import com.simplify.app.data.ai.AiApi
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.AiRequestBuilder
-import com.simplify.app.data.fake.FakePaymentRepository
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.ai.InsightsRequest
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.ui.components.DayBar
@@ -16,6 +17,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -64,7 +69,7 @@ object WeekMath {
             spent = Money.format(now),
             change = change,
             topDay = Money.format(perDay[topIndex]),
-            topDayName = days[topIndex].dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
+            topDayName = if (now == 0L) "—" else days[topIndex].dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
             bars = days.mapIndexed { i, d ->
                 DayBar(
                     day = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase(Locale.ENGLISH),
@@ -77,22 +82,35 @@ object WeekMath {
     }
 }
 
-class InsightsViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
-    private val start = WeekMath.lastWeekStart(FakeSummaryData.today)
-    private val _state = MutableStateFlow(InsightsUiState(WeekMath.numbers(FakePaymentRepository.payments.value, start)))
+class InsightsViewModel(
+    private val ai: AiApi = AiApiProvider.api,
+    private val repo: AccountRepository = Accounts.current,
+) : ViewModel() {
+    private val start = WeekMath.lastWeekStart(repo.today())
+    private val _state = MutableStateFlow(InsightsUiState(WeekMath.numbers(repo.payments.value, start)))
     val state: StateFlow<InsightsUiState> = _state.asStateFlow()
+    private var loadJob: Job? = null
 
-    init { load() }
-
-    fun retry() {
-        _state.update { it.copy(failed = false, notes = null) }
-        load()
+    init {
+        viewModelScope.launch {
+            repo.payments.map { AiRequestBuilder.insights(start, it) }.distinctUntilChanged().collect { load(it) }
+        }
+        // The numbers and bars follow every change to the payments.
+        viewModelScope.launch { repo.payments.collect { p -> _state.update { it.copy(week = WeekMath.numbers(p, start)) } } }
     }
 
-    private fun load() {
-        viewModelScope.launch {
+    fun retry() {
+        load(AiRequestBuilder.insights(start, repo.payments.value))
+    }
+
+    private fun load(request: InsightsRequest) {
+        loadJob?.cancel()
+        _state.update { it.copy(failed = false, notes = if (request.transactions.isEmpty()) emptyList() else null) }
+        if (request.transactions.isEmpty()) return
+        loadJob = viewModelScope.launch {
             try {
-                val r = ai.insights(AiRequestBuilder.insights(start, FakePaymentRepository.payments.value))
+                val r = ai.insights(request)
+                ensureActive()
                 _state.update { s ->
                     s.copy(notes = r.notes.map { n -> Note(Category.entries.firstOrNull { it.name == n.category } ?: Category.Other, n.text) })
                 }

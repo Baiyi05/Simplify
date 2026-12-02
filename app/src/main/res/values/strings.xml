@@ -65,6 +65,7 @@
     <string name="summary_over_rest">, with %1$d days left.</string>
     <string name="summary_budget_label">Budget</string>
     <string name="summary_not_set">Not set</string>
+    <string name="summary_edit_budget">Edit budget</string>
     <string name="summary_set_budget">Set budget</string>
     <string name="summary_nothing_yet">Nothing here yet.</string>
     <string name="summary_turn_on_autolog">Turn on auto-log</string>
@@ -75,18 +76,16 @@
     <string name="action_got_it">Got it</string>
     <string name="month_sheet_title">Pick a month</string>
 
-    <!-- Settings (batch A: demo data only) -->
+    <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_demo_data">Demo data</string>
-    <string name="settings_demo_hint">For the hackathon demo only. Shows Summary in each budget state.</string>
+    <string name="settings_demo_hint">For the hackathon demo only. Resets the demo account to each budget state.</string>
     <string name="demo_on_track">On track</string>
     <string name="demo_near_limit">Near limit</string>
     <string name="demo_over">Over</string>
     <string name="demo_first_run">First run</string>
     <string name="settings_version">SIMPLIFY V1.0</string>
 
-    <!-- Placeholders for screens built in later batches -->
-    <string name="coming_in_batch">This screen is built in batch %1$s.</string>
     <!-- Spending -->
     <string name="spending_title">Spending</string>
     <string name="spending_add">Add</string>
@@ -145,11 +144,11 @@
     </plurals>
     <string name="detail_yes_always">Yes, always</string>
     <string name="detail_just_once">Just this once</string>
-    <string name="detail_rule_saved">Rule saved</string>
-    <string name="detail_rule_saved_text">Future %1$s payments go to %2$s.</string>
+    <string name="detail_rule_saved">Rule selected</string>
+    <string name="detail_rule_saved_text">After saving, future %1$s payments will go to %2$s.</string>
     <plurals name="detail_rule_moved">
-        <item quantity="one">%1$d earlier one moved too.</item>
-        <item quantity="other">%1$d earlier ones moved too.</item>
+        <item quantity="one">%1$d earlier payment will move when you save.</item>
+        <item quantity="other">%1$d earlier payments will move when you save.</item>
     </plurals>
     <string name="detail_danger">Danger</string>
     <string name="detail_delete">Delete this payment</string>
@@ -208,6 +207,14 @@
     <string name="step_waiting">Waiting</string>
     <string name="step_next">Next</string>
     <string name="reading_cancel">Cancel import</string>
+    <string name="lock_title">This statement is locked.</string>
+    <string name="lock_body">Enter the password from TNG’s email.</string>
+    <string name="lock_field">Password</string>
+    <string name="lock_hint">Your TNG mobile number, e.g. 011-2345 6789</string>
+    <string name="lock_wrong">Wrong password. Check the number and try again.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_unlocking">Unlocking…</string>
+    <string name="lock_note">Used once to open the file. Never saved or sent.</string>
 
     <!-- Review import -->
     <plurals name="review_title">
@@ -240,7 +247,7 @@
     <!-- Couldn't read file -->
     <string name="failed_title">Couldn’t read this file</string>
     <string name="failed_pdf_lead">This PDF has no readable text.</string>
-    <string name="failed_pdf_rest">It may be a scanned photo of a statement, or a password-protected file.</string>
+    <string name="failed_pdf_rest">It may be a scanned photo of a statement, or not a TNG statement.</string>
     <string name="failed_shot_lead">No payment found in this picture.</string>
     <string name="failed_shot_rest">Use a screenshot of the TNG payment receipt screen.</string>
     <string name="failed_what_you_can_do">What you can do</string>
@@ -312,4 +319,97 @@
     <string name="week_error_rest">The numbers above are from your phone and still correct.</string>
     <string name="week_ask">Ask Simplify AI about last week</string>
     <string name="week_question">How did last week go?</string>
+    <!-- Budget -->
+    <string name="budget_title">Budget</string>
+    <string name="budget_monthly">Monthly budget (RM)</string>
+    <string name="budget_unassigned">RM %1$s NOT ASSIGNED YET</string>
+    <string name="budget_add_to_other">Add to Other</string>
+    <string name="budget_monthly_hint">e.g. 1200</string>
+    <string name="budget_not_set_hint">No budget yet. Enter how much you want to spend each month.</string>
+    <string name="budget_no_limit">Not set</string>
+    <string name="budget_limit_hint">No limit</string>
+    <string name="budget_all_assigned">All RM %1$s assigned</string>
+    <string name="budget_over_monthly">RM %1$s over your monthly budget</string>
+    <string name="budget_by_category">By category</string>
+    <string name="budget_spent_of">%1$s / %2$s</string>
+    <string name="budget_pct_used">%1$d%% used</string>
+    <string name="budget_limit">Limit (RM)</string>
+    <string name="budget_minus">−50</string>
+    <string name="budget_plus">+50</string>
+    <string name="budget_minus_cd">Lower limit by RM 50</string>
+    <string name="budget_plus_cd">Raise limit by RM 50</string>
+    <string name="budget_notifications">Notifications</string>
+    <string name="budget_alert_80">Alert at 80%</string>
+    <string name="budget_sunday">Sunday summary</string>
+    <string name="budget_saved_lead">Budget saved.</string>
+    <string name="budget_saved_rest">%1$s limit is now RM %2$s.</string>
+
+    <!-- Settings, full -->
+    <string name="settings_account">Account</string>
+    <string name="settings_signed_in_google">SIGNED IN WITH GOOGLE</string>
+    <string name="settings_demo_account">Demo account</string>
+    <string name="settings_no_sign_in">NO SIGN-IN │ SAMPLE DATA</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_autolog">Auto-log</string>
+    <string name="settings_read_tng">Read TNG payment notifications</string>
+    <string name="settings_working">Working</string>
+    <string name="settings_paused">Paused</string>
+    <string name="settings_last_caught">LAST PAYMENT CAUGHT %1$d MIN AGO</string>
+    <string name="settings_not_reading">NOT READING NOTIFICATIONS</string>
+    <string name="settings_ok">OK</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_widget">Home screen widget</string>
+    <string name="settings_added">Added</string>
+    <string name="settings_remind">No payment caught for 3 days? Simplify will remind you to check.</string>
+    <string name="settings_check_setup">Check setup</string>
+    <string name="settings_keeps">What Simplify keeps</string>
+    <string name="keep_date">Date and time</string>
+    <string name="keep_amount">Amount</string>
+    <string name="keep_merchant">Merchant name</string>
+    <string name="keep_category">Category</string>
+    <string name="keep_wallet">TNG wallet ID</string>
+    <string name="keep_phone">Phone number</string>
+    <string name="keep_bank">Bank or card numbers</string>
+    <string name="keep_pdf">Your statement PDF</string>
+    <string name="keep_notification">Full notification text</string>
+    <string name="keep_other_apps">Other apps’ notifications</string>
+    <string name="keep_kept">KEPT</string>
+    <string name="keep_never">NEVER</string>
+    <string name="settings_your_data">Your data</string>
+    <string name="settings_export_csv">Export as CSV</string>
+    <string name="settings_export">Export</string>
+    <string name="settings_exported">Saved %1$d payments as CSV.</string>
+    <string name="settings_delete_all">Delete all my data</string>
+    <string name="settings_delete_title">Delete all your data?</string>
+    <plurals name="settings_delete_body">
+        <item quantity="one">%1$d payment, your budget and rules. This can’t be undone.</item>
+        <item quantity="other">All %1$d payments, your budget and rules. This can’t be undone.</item>
+    </plurals>
+    <string name="settings_keep_data">Keep my data</string>
+    <string name="settings_delete_everything">Delete everything</string>
+
+    <!-- Welcome -->
+    <string name="welcome_what_you_get">WHAT YOU GET</string>
+    <string name="welcome_logs">LOGS TNG PAYMENTS FOR YOU</string>
+    <string name="welcome_logs_value">AUTO</string>
+    <string name="welcome_history">BRING IN A YEAR OF HISTORY</string>
+    <string name="welcome_history_value">TNG PDF</string>
+    <string name="welcome_ask">ASK ABOUT YOUR MONEY</string>
+    <string name="welcome_ask_value">AI</string>
+    <string name="welcome_tagline">Know where every ringgit goes.</string>
+    <string name="welcome_privacy">We never keep your wallet ID or account numbers.</string>
+    <string name="welcome_google">Continue with Google</string>
+    <string name="welcome_signing_in">Signing in…</string>
+    <string name="welcome_demo">Try the demo account</string>
+    <string name="welcome_sign_in_failed">Couldn’t sign in. Try again, or try the demo account.</string>
+    <string name="budget_invalid_amount">Enter a whole ringgit amount from 0 to 9,999,999.</string>
+    <string name="settings_export_failed">Couldn’t save the CSV. Choose another location and try again.</string>
+    <string name="payment_save_failed">Couldn’t save the payment. Please try again.</string>
+    <string name="import_save_failed">Couldn’t save these payments. Please try again.</string>
+    <string name="automatic_features_unavailable">Automatic notification capture and home-screen widgets are not available yet. You can import a statement, scan a receipt or add payments manually.</string>
+    <string name="welcome_google_unavailable">Google sign-in is not available yet. You can explore the app with the demo account.</string>
+    <string name="settings_local_profile">Local profile · Google sign-in is not connected</string>
+    <string name="budget_save_failed">Couldn’t save this budget. Please try again.</string>
+    <string name="budget_notification_not_ready">Notifications are not sent yet. These preferences are saved for future support.</string>
+    <string name="delete_data_failed">Couldn’t delete your data. Please try again.</string>
 </resources>

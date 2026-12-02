@@ -3,6 +3,12 @@ package com.simplify.app.ui.navigation
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.simplify.app.data.session.SessionMode
+import com.simplify.app.data.session.SessionStore
+import com.simplify.app.ui.screens.welcome.WelcomeRoute
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -24,7 +30,7 @@ import com.simplify.app.ui.screens.ask.AskRequests
 import com.simplify.app.ui.screens.ask.AskRoute
 import com.simplify.app.ui.screens.ask.InsightsRoute
 import com.simplify.app.ui.screens.autolog.AutoLogSetupRoute
-import com.simplify.app.ui.screens.placeholder.ComingSoonScreen
+import com.simplify.app.ui.screens.budget.BudgetRoute
 import com.simplify.app.ui.screens.spending.PaymentDetailRoute
 import com.simplify.app.ui.screens.spending.PaymentDetailViewModel
 import com.simplify.app.ui.screens.spending.QuickAddRoute
@@ -83,8 +89,19 @@ private fun MainBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
     BottomNavBar(items, selected.ordinal, { onSelect(Tab.entries[it]) })
 }
 
+/**
+ * Welcome while nobody is signed in (first launch, after Sign out); the tabs otherwise.
+ * Welcome sits outside the tab graph, so signing out drops every tab's back stack.
+ */
 @Composable
-fun SimplifyNavGraph() {
+fun SimplifyApp() {
+    val session by SessionStore.session.collectAsStateWithLifecycle()
+    if (session.mode == SessionMode.None) WelcomeRoute()
+    else key(session) { SimplifyNavGraph() } // new account, fresh screens on its data
+}
+
+@Composable
+private fun SimplifyNavGraph() {
     val nav = rememberNavController()
     val bar: @Composable (Tab) -> Unit = { tab -> MainBottomBar(tab) { nav.openTab(it) } }
 
@@ -155,12 +172,14 @@ fun SimplifyNavGraph() {
                 bottomBar = { bar(Tab.Ask) },
             )
         }
-        composable(Tab.Budget.route) { ComingSoonScreen(stringResource(R.string.tab_budget), "E", { bar(Tab.Budget) }) }
+        composable(Tab.Budget.route) { BudgetRoute(bottomBar = { bar(Tab.Budget) }) }
 
         composable(Routes.SETTINGS) {
             SettingsRoute(
                 onBack = { nav.popBackStack() },
                 onScenarioShown = { nav.popBackStack(Tab.Summary.route, inclusive = false) },
+                onCheckSetup = { nav.navigate(Routes.AUTOLOG_SETUP) },
+                onDeleted = { nav.finishTo(Tab.Summary) },
                 bottomBar = { bar(Tab.Summary) },
             )
         }

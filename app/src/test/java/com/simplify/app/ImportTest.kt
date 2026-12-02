@@ -2,7 +2,8 @@ package com.simplify.app
 
 import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.FakeAiApi
-import com.simplify.app.data.fake.FakePayments
+import com.simplify.app.data.demo.DemoScenario
+import com.simplify.app.data.demo.DemoSeed
 import com.simplify.app.data.model.Category
 import com.simplify.app.ui.screens.add.ImportPlanner
 import com.simplify.app.ui.screens.add.Privacy
@@ -12,11 +13,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ImportTest {
-    private val pdf = "%PDF-1.4 demo".toByteArray()
-    private val existing = FakePayments.november + FakePayments.earlier
+    /** What the phone sends after opening the PDF: transaction lines only. */
+    private val text = "18/10/2026 Success Payment Grab 16.50 120.00"
+    /** The whole demo account, earlier months included: only the 18 Oct Grab ride is a duplicate. */
+    private val existing = DemoSeed.payments(DemoScenario.OnTrack)
 
     private fun plan() = runBlocking {
-        ImportPlanner.plan(FakeAiApi(delayMs = 0).parseStatement(pdf, "TNG_STATEMENT_OCT.pdf"), existing, "TNG_STATEMENT_OCT.pdf")
+        ImportPlanner.plan(FakeAiApi(delayMs = 0).parseStatement(text, "TNG_STATEMENT_OCT.pdf"), existing, "TNG_STATEMENT_OCT.pdf")
     }
 
     @Test fun reviewMatchesTheDesign_12Payments_2ToCheck() {
@@ -44,8 +47,8 @@ class ImportTest {
     }
 
     @Test(expected = AiException::class)
-    fun notAPdf_cannotBeRead() {
-        runBlocking { FakeAiApi(delayMs = 0).parseStatement("hello".toByteArray(), "notes.txt") }
+    fun noTransactionText_cannotBeRead() {
+        runBlocking { FakeAiApi(delayMs = 0).parseStatement("  ", "notes.pdf") }
     }
 
     @Test fun privacy_stripsPhoneNumbersAndWalletIds() {

@@ -124,8 +124,8 @@ fun SpentSummaryCard(
 }
 
 /**
- * First-run Summary receipt: "RM 0.00", budget NOT SET, and a Set budget button.
- * No stamp: there is no budget to judge yet.
+ * First-run Summary receipt: "RM 0.00", budget NOT SET (or the saved amount once the
+ * user has set one), and a Set budget button. No stamp: no spending to judge yet.
  */
 @Composable
 fun EmptySummaryCard(
@@ -136,6 +136,7 @@ fun EmptySummaryCard(
     setBudgetLabel: String,
     onSetBudget: () -> Unit,
     modifier: Modifier = Modifier,
+    budgetValue: String? = null,
 ) {
     val c = SimplifyTheme.colors
     val s = SimplifyTheme.spacing
@@ -149,7 +150,8 @@ fun EmptySummaryCard(
         ) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.md)) {
                 Text(budgetLabel, style = SimplifyTheme.type.bodySmall, color = c.text)
-                Tag(notSetLabel, style = TagStyle.Muted, large = true)
+                if (budgetValue == null) Tag(notSetLabel, style = TagStyle.Muted, large = true)
+                else Tag(budgetValue, style = TagStyle.Positive, large = true)
             }
             SecondaryButton(setBudgetLabel, onSetBudget)
         }

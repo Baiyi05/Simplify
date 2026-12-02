@@ -10,7 +10,7 @@ import com.simplify.app.BuildConfig
  */
 
 @Keep
-data class CategorySpendDto(val category: String, val spent: Double, val limit: Double)
+data class CategorySpendDto(val category: String, val spent: Double, val limit: Double, val limit_set: Boolean = true)
 @Keep
 data class TransactionDto(val date: String, val merchant: String, val amount: Double, val category: String)
 
@@ -23,6 +23,7 @@ data class AskRequest(
     val days_left: Int,
     val by_category: List<CategorySpendDto>,
     val recent: List<TransactionDto>,
+    val budget_set: Boolean = true,
 )
 @Keep
 data class TableRowDto(val label: String, val value: Double)
@@ -40,6 +41,9 @@ data class InsightsResponse(val notes: List<InsightNoteDto>)
 data class NeedsReviewDto(val date: String, val merchant: String, val amount: Double, val reason: String)
 @Keep
 data class ParseStatementResponse(val transactions: List<TransactionDto>, val needs_review: List<NeedsReviewDto>)
+
+@Keep
+data class ParseStatementRequest(val text: String)
 
 @Keep
 data class ParseReceiptResponse(val date: String?, val merchant: String?, val amount: Double?, val category: String?)
@@ -62,7 +66,12 @@ class AiException(message: String, cause: Throwable? = null) : Exception(message
 interface AiApi {
     suspend fun ask(request: AskRequest): AskResponse
     suspend fun insights(request: InsightsRequest): InsightsResponse
-    suspend fun parseStatement(pdf: ByteArray, fileName: String): ParseStatementResponse
+    /**
+     * /parse-statement with JSON {"text": ...}: the phone opens (and unlocks) the PDF itself and
+     * sends only the transaction lines, with name, wallet ID and phone number removed
+     * (StatementText). The PDF and its password never leave the phone.
+     */
+    suspend fun parseStatement(text: String, fileName: String): ParseStatementResponse
     suspend fun parseReceipt(image: ByteArray, fileName: String): ParseReceiptResponse
     suspend fun quickAdd(request: QuickAddRequest): QuickAddResponse
 }

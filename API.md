@@ -13,7 +13,17 @@ POST /insights (Last week)
 req: {"week_start":"2026-11-16","transactions":[...same shape as recent...]}
 res: {"notes":[{"category":"Toll","text":"Toll on 20 Nov: RM 28.80"}]}
 
-POST /parse-statement (multipart "file", TNG PDF)
+POST /parse-statement — two request options, same response:
+  a) JSON (what the app sends): Content-Type: application/json
+     req: {"text":"Date Status Transaction Type Description Amount (RM) Balance (RM)
+18/10/2026 Success Payment Grab 16.50 120.00
+..."}
+     TNG statement PDFs are password-protected, so the app opens the PDF on the phone, keeps only
+     the transaction lines, removes name, wallet ID and phone number ("[removed]"), and sends that
+     text. The PDF and its password never leave the phone. Max 80,000 characters.
+     400 INVALID_REQUEST if "text" is missing or empty; 413 if too long; 422 UNREADABLE_FILE if no
+     transactions can be found in the text.
+  b) multipart "file", an unlocked TNG PDF (curl / testing). A locked PDF returns 422.
 res: {"transactions":[{"date":"2026-11-19","merchant":"7-Eleven Jalan SS15","amount":8.90,"category":"Food"}],
       "needs_review":[{"date":"2026-11-20","merchant":"DUITNOW QR 88213","amount":35.00,"reason":"merchant_unclear"}]}
 
@@ -26,3 +36,8 @@ res: {"amount":6.50,"merchant":"Mamak","when":"2026-11-24T08:42:00+08:00","categ
 
 Errors: HTTP 4xx/5xx → the "Couldn't reach Simplify AI" / "Couldn't read file" screens.
 Categories: Food, Transport, Toll, Shopping, Bills, Other.
+
+Optional budget flags: /ask accepts budget_set (defaults to true for older clients).
+Each by_category row may include limit_set (also defaults to true).
+false means no budget/limit has been configured; its numeric zero is only a placeholder,
+and must not be interpreted as overspending or a spending allowance of zero.

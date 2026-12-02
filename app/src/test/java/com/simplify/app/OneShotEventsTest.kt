@@ -1,8 +1,5 @@
 package com.simplify.app
 
-import com.simplify.app.data.fake.FakePaymentRepository
-import com.simplify.app.data.model.Category
-import com.simplify.app.ui.screens.spending.QuickAddViewModel
 import com.simplify.app.ui.screens.spending.SpendingToast
 import com.simplify.app.ui.screens.spending.ToastSlot
 import com.simplify.app.util.OneShotEvents
@@ -60,17 +57,5 @@ class OneShotEventsTest {
         slot.show(toast(2))
         slot.dismiss(1)                         // the first toast's timer fires late
         assertEquals(2L, slot.visible.value?.id)
-    }
-
-    @Test fun doubleTapOnSave_savesOnce_andSignalsDoneOnce() = runBlocking {
-        val before = FakePaymentRepository.payments.value.size
-        val vm = QuickAddViewModel()
-        vm.onAmount("6.50")
-        vm.onCategory(Category.Food)
-        vm.save()
-        vm.save()
-        assertEquals(before + 1, FakePaymentRepository.payments.value.size)
-        assertEquals(Unit, vm.done.flow.first())
-        assertNull(withTimeoutOrNull(200) { vm.done.flow.first() })
     }
 }

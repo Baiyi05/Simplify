@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +40,7 @@ import com.simplify.app.ui.theme.SimplifyTheme
  *
  * Border: 1dp tan (quiet), 1dp ink when [emphasis] (fields being edited inline),
  * 2dp green when focused, 2dp red with a message when [error] is set. No shadow.
+ * [hint] is a quiet line under the field (replaced by the error when there is one).
  * The caret is red, as in the design.
  */
 @Composable
@@ -49,6 +51,8 @@ fun SimplifyTextField(
     label: String? = null,
     placeholder: String? = null,
     error: String? = null,
+    hint: String? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
     emphasis: Boolean = false,
     singleLine: Boolean = true,
     minLines: Int = 1,
@@ -104,6 +108,7 @@ fun SimplifyTextField(
             minLines = minLines,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
             interactionSource = source,
             cursorBrush = SolidColor(c.caret),
             decorationBox = { inner ->
@@ -125,6 +130,8 @@ fun SimplifyTextField(
         )
         if (error != null) {
             Text(error.uppercase(), style = t.amountSmall, color = c.warning)
+        } else if (hint != null) {
+            Text(hint, style = t.bodySmall, color = c.textSecondary)
         }
     }
 }

@@ -79,11 +79,12 @@ fun ImportReviewRoute(onImported: () -> Unit, onCancel: () -> Unit, viewModel: I
                     else pluralStringResource(R.plurals.review_import, s.importCount, s.importCount),
                     viewModel::import,
                     Modifier.weight(1f),
-                    enabled = !s.missingCategory,
+                    enabled = !s.missingCategory && !s.saving && s.importCount > 0,
                 )
             }
         },
     ) {
+        if (s.saveFailed) WarningCallout(androidx.compose.ui.text.AnnotatedString(stringResource(R.string.import_save_failed)))
         if (plan.toCheck > 0) {
             WarningCallout(
                 boldLead(pluralStringResource(R.plurals.review_notice_lead, plan.toCheck, plan.toCheck), stringResource(R.string.review_notice_rest)),

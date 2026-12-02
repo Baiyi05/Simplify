@@ -2,8 +2,9 @@ package com.simplify.app
 
 import com.simplify.app.data.ai.AiRequestBuilder
 import com.simplify.app.data.ai.FakeAiAnswers
-import com.simplify.app.data.fake.FakePayments
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.demo.DemoPayments
+import com.simplify.app.data.demo.DemoSeed
+import com.simplify.app.data.model.Budget
 import com.simplify.app.ui.screens.ask.WeekMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,9 +12,9 @@ import org.junit.Test
 import java.time.LocalDate
 
 class AskTest {
-    private val payments = FakePayments.november + FakePayments.earlier
+    private val payments = DemoPayments.november + DemoPayments.earlier
     private fun request(q: String) =
-        AiRequestBuilder.ask(q, payments, FakeSummaryData.today, FakeSummaryData.BUDGET, FakeSummaryData::limitFor)
+        AiRequestBuilder.ask(q, payments, DemoSeed.TODAY, Budget.DEMO.monthlySen!!) { Budget.DEMO.limit(it) ?: 0L }
 
     @Test fun askRequest_hasTheMonthsNumbers_andOnlyAllowedFields() {
         val r = request("Where did my money go this month?")
@@ -47,7 +48,7 @@ class AskTest {
     }
 
     @Test fun lastWeek_numbers() {
-        val start = WeekMath.lastWeekStart(FakeSummaryData.today)
+        val start = WeekMath.lastWeekStart(DemoSeed.TODAY)
         assertEquals(LocalDate.of(2026, 11, 16), start)
         val w = WeekMath.numbers(payments, start)
         assertEquals("16 – 22 NOV 2026", w.range)
@@ -60,7 +61,7 @@ class AskTest {
     }
 
     @Test fun insights_notes_areTrueForTheWeek() {
-        val start = WeekMath.lastWeekStart(FakeSummaryData.today)
+        val start = WeekMath.lastWeekStart(DemoSeed.TODAY)
         val notes = FakeAiAnswers.insights(AiRequestBuilder.insights(start, payments)).notes
         assertEquals(listOf("Toll", "Bills", "Shopping"), notes.map { it.category })
         assertEquals("Toll on 20 Nov: RM 28.80", notes[0].text)

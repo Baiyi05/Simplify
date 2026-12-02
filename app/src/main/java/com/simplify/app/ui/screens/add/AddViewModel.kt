@@ -10,6 +10,7 @@ import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.AiDates
 import com.simplify.app.data.ai.AiUploads
 import com.simplify.app.data.fake.FakeLogStatus
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,7 @@ import java.math.BigDecimal
 import java.io.IOException
 
 data class AddUiState(
-    val autoLogOn: Boolean = FakeLogStatus.AUTO_LOG_ON,
+    val autoLogOn: Boolean = FakeLogStatus.autoLogOn.value,
     val caught: Int = FakeLogStatus.CAUGHT,
     val lastCaughtMinutes: Int = FakeLogStatus.LAST_CAUGHT_MINUTES_AGO,
     val widgetAdded: Boolean = FakeLogStatus.WIDGET_ADDED,
@@ -42,9 +43,14 @@ object AddRequests {
 }
 
 class AddViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = Accounts.current
     private val _state = MutableStateFlow(AddUiState())
     val state: StateFlow<AddUiState> = _state.asStateFlow()
     val events = OneShotEvents<AddEvent>()
+
+    init {
+        viewModelScope.launch { FakeLogStatus.autoLogOn.collect { enabled -> _state.value = _state.value.copy(autoLogOn = enabled) } }
+    }
 
     /** A statement PDF was picked: Reading takes it from here. */
     fun onStatementPicked(uri: Uri) {
@@ -66,7 +72,8 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
                     QuickAddPrefill.Prefill(
                         merchant = Privacy.cleanMerchant(r.merchant.orEmpty()),
                         amountSen = r.amount?.let { BigDecimal(it.toString()).movePointRight(2).toLong() },
-                        category = r.category?.let { c -> Category.entries.firstOrNull { it.name == c } },
+                        category = repo.categoryRuleFor(Privacy.cleanMerchant(r.merchant.orEmpty()))
+                            ?: r.category?.let { c -> Category.entries.firstOrNull { it.name == c } },
                         time = r.date?.let(AiDates::receiptTime),
                     )
                 )

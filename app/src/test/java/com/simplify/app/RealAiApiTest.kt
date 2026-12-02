@@ -57,7 +57,7 @@ class RealAiApiTest {
         assertTrue(request.getHeader("Content-Type")!!.startsWith("application/json"))
         assertNull(request.getHeader("Authorization"))
         val payload = Moshi.Builder().build().adapter(Map::class.java).fromJson(request.body.readUtf8())!!
-        assertEquals(setOf("question", "month", "budget", "spent", "days_left", "by_category", "recent"), payload.keys)
+        assertEquals(setOf("question", "month", "budget", "budget_set", "spent", "days_left", "by_category", "recent"), payload.keys)
     }
 
     @Test fun insightsUsesWeekStartAndParsesAnEmptyWeek() = runBlocking {
@@ -80,17 +80,20 @@ class RealAiApiTest {
         assertTrue("amount" in missing.missing)
     }
 
-    @Test fun statementUsesTheFileFieldAndHidesTheOriginalFilename() = runBlocking {
+    @Test fun statementSendsOnlyExtractedTextAndHidesTheOriginalFilename() = runBlocking {
         respond("""{"transactions":[$transaction],"needs_review":[{"date":"2026-11-20","merchant":"QR","amount":35,"reason":"merchant_unclear"}]}""")
-        val response = api.parseStatement("%PDF-1.4 synthetic".toByteArray(), "private-wallet-0123456789.pdf")
+        val text = "2026-11-19 Test Cafe Debit RM 12.50"
+        val response = api.parseStatement(text, "private-wallet-0123456789.pdf")
         assertEquals(1, response.transactions.size)
         assertEquals("merchant_unclear", response.needs_review.single().reason)
         val request = recorded()
         assertEquals("/parse-statement", request.path)
-        assertTrue(request.getHeader("Content-Type")!!.startsWith("multipart/form-data; boundary="))
+        assertTrue(request.getHeader("Content-Type")!!.startsWith("application/json"))
         val body = request.body.readUtf8()
-        assertTrue(body.contains("name=\"file\"; filename=\"statement.pdf\""))
-        assertTrue(body.contains("Content-Type: application/pdf"))
+        val payload = Moshi.Builder().build().adapter(Map::class.java).fromJson(body)!!
+        assertEquals(mapOf("text" to text), payload)
+        assertFalse(body.contains("password"))
+        assertFalse(body.contains("%PDF"))
         assertFalse(body.contains("private-wallet"))
     }
 
@@ -120,7 +123,7 @@ class RealAiApiTest {
 
     @Test fun invalidDatesAndAmountsAreRejectedBeforeTheUiUsesThem() = runBlocking {
         respond("""{"transactions":[{"date":"2026-02-30","merchant":"Cafe","amount":1,"category":"Food"}],"needs_review":[]}""")
-        failure { api.parseStatement("%PDF-test".toByteArray(), "test.pdf") }
+        failure { api.parseStatement("2026-11-19 Test Cafe 12.50", "test.pdf") }
         respond(quick.replace("12.5", "-1"))
         failure { api.quickAdd(QuickAddRequest("lunch", "2026-11-24T13:00:00+08:00")) }
         Unit
@@ -138,7 +141,8 @@ class RealAiApiTest {
     @Test fun demoOfflineSwitchAndUploadLimitsPreventNetworkRequests() = runBlocking {
         val offlineApi = RealAiApi(server.url("/").toString(), client, offline = { true })
         failure { offlineApi.insights(InsightsRequest("2026-11-16", emptyList())) }
-        failure { api.parseStatement(ByteArray(AiUploads.MAX_BYTES + 1), "huge.pdf") }
+        failure { api.parseStatement("a".repeat(80_001), "huge.pdf") }
+        failure { api.parseStatement("  ", "empty.pdf") }
         failure { api.parseReceipt("not an image".toByteArray(), "fake.png") }
         assertEquals(0, server.requestCount)
     }

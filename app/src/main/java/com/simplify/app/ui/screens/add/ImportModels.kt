@@ -38,12 +38,13 @@ object ImportPlanner {
      * Sorts the AI's answer into the three groups. A row is a duplicate when the account
      * already has a payment on the same day, for the same amount, at the same merchant.
      */
-    fun plan(response: ParseStatementResponse, existing: List<Payment>, fileName: String): ImportPlan {
+    fun plan(response: ParseStatementResponse, existing: List<Payment>, fileName: String, ruleFor: (String) -> Category? = { null }): ImportPlan {
         val unclear = response.needs_review.mapIndexed { i, r ->
             StatementRow("u$i", LocalDate.parse(r.date), Privacy.cleanMerchant(r.merchant), sen(r.amount), null)
         }
         val rows = response.transactions.mapIndexed { i, t ->
-            StatementRow("t$i", LocalDate.parse(t.date), Privacy.cleanMerchant(t.merchant), sen(t.amount), Category.entries.firstOrNull { it.name == t.category } ?: Category.Other)
+            val merchant = Privacy.cleanMerchant(t.merchant)
+            StatementRow("t$i", LocalDate.parse(t.date), merchant, sen(t.amount), ruleFor(merchant) ?: Category.entries.firstOrNull { it.name == t.category } ?: Category.Other)
         }
         val (dupes, fresh) = rows.partition { r ->
             existing.any { p -> p.time.toLocalDate() == r.date && p.amountSen == r.amountSen && p.merchant.equals(r.merchant, ignoreCase = true) }

@@ -81,10 +81,13 @@ fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: Paymen
         },
         bottomBar = {
             BottomActionBar {
-                PrimaryButton(stringResource(R.string.detail_save), viewModel::save, Modifier.weight(1f))
+                PrimaryButton(stringResource(R.string.detail_save), viewModel::save, Modifier.weight(1f), enabled = !s.saving)
             }
         },
     ) {
+        if (s.saveFailed) com.simplify.app.ui.components.WarningCallout(
+            androidx.compose.ui.text.AnnotatedString(stringResource(R.string.payment_save_failed)),
+        )
         HeroAmount(Money.format(s.original.amountSen), c.heading, Modifier.padding(top = 12.dp), style = t.amountDetail)
 
         DisclosureRow(

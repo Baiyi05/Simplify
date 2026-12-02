@@ -1,7 +1,7 @@
 package com.simplify.app
 
 import com.simplify.app.data.ai.QuickAddParser
-import com.simplify.app.data.fake.FakePayments
+import com.simplify.app.data.demo.DemoPayments
 import com.simplify.app.data.model.Category
 import com.simplify.app.ui.screens.spending.SpendingFilter
 import com.simplify.app.ui.screens.spending.SpendingItem
@@ -14,8 +14,8 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-class FakePaymentsTest {
-    private val nov = FakePayments.november
+class DemoPaymentsTest {
+    private val nov = DemoPayments.november
 
     @Test fun has46Payments() = assertEquals(46, nov.size)
 
@@ -95,7 +95,7 @@ class QuickAddParserTest {
 }
 
 class SpendingListTest {
-    private val nov = FakePayments.november
+    private val nov = DemoPayments.november
     private val today = LocalDate.of(2026, 11, 24)
 
     @Test fun groupsByDayWithTodayFirst() {
