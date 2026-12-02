@@ -96,6 +96,8 @@ data class SimplifyColors(
     val receiptShadowOnGreen: Color = Palette.KopiDeep,
     val illustrationShadow: Color = Palette.TanRule,
     val illustrationFoam: Color = Palette.Foam,     // animated pour on Reading statement
+    val illustrationSteam: Color = Palette.TanRule, // animated steam on Ask AI waiting
+    val chartBar: Color = Palette.TanRule,          // Last week day bars (top day uses primary)
 
     // Toast (dark snackbar)
     val toast: Color = Palette.Kopi,

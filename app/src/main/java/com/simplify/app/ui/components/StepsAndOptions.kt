@@ -15,11 +15,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -62,7 +67,7 @@ fun OptionRow(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(title, style = SimplifyTheme.type.body.copy(fontSize = SimplifyTheme.type.currency.fontSize, fontWeight = FontWeight.Bold), color = c.text)
-                    Text(meta, style = SimplifyTheme.type.meta, color = c.textSecondary, modifier = Modifier.padding(top = 3.dp))
+                    OneLineText(meta, SimplifyTheme.type.meta, c.textSecondary, Modifier.padding(top = 3.dp))
                 }
                 if (trailing == null) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp), tint = c.text)
             }
@@ -97,7 +102,7 @@ fun StatusRow(
                     Text(title, style = SimplifyTheme.type.bodyStrong, color = c.text)
                     Tag(tag, style = tagStyle, large = true)
                 }
-                Text(meta, style = SimplifyTheme.type.meta, color = c.textSecondary, modifier = Modifier.padding(top = 3.dp))
+                OneLineText(meta, SimplifyTheme.type.meta, c.textSecondary, Modifier.padding(top = 3.dp))
             }
             action?.invoke()
         }
@@ -172,12 +177,12 @@ fun SetupStepRow(
 
 /** 14dp progress bar, outlined and filled in green (Reading statement). No shadow. */
 @Composable
-fun ProgressBarLarge(fraction: Float, description: String, modifier: Modifier = Modifier) {
+fun ProgressBarLarge(fraction: Float, description: String, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 14.dp) {
     val c = SimplifyTheme.colors
     Box(
         modifier
             .fillMaxWidth()
-            .height(14.dp)
+            .height(height)
             .background(c.surface)
             .border(SimplifyTheme.sizes.border, c.border)
             .clearAndSetSemantics {
@@ -187,4 +192,20 @@ fun ProgressBarLarge(fraction: Float, description: String, modifier: Modifier = 
     ) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(c.primary))
     }
+}
+
+/**
+ * Short labels (meta lines, tags, stats) stay on one line, also on 360dp phones:
+ * they step down in size (to 10sp) instead of wrapping.
+ */
+@Composable
+fun OneLineText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    BasicText(
+        text,
+        modifier,
+        style = style.copy(color = color),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+    )
 }

@@ -174,7 +174,7 @@
     <string name="add_autolog">Auto-log</string>
     <string name="add_on">On</string>
     <string name="add_off">Off</string>
-    <string name="add_autolog_meta">%1$d CAUGHT │ LAST %2$d MIN AGO</string>
+    <string name="add_autolog_meta">%1$d CAUGHT │ %2$d MIN AGO</string>
     <string name="add_manage">Manage</string>
     <string name="add_widget">Home screen widget</string>
     <string name="add_added">Added</string>
