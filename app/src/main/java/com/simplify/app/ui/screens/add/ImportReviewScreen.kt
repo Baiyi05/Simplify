@@ -25,15 +25,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplify.app.R
-import com.simplify.app.data.model.Category
 import com.simplify.app.ui.components.BottomActionBar
+import com.simplify.app.ui.components.CategoryChips
 import com.simplify.app.ui.components.DashedDivider
 import com.simplify.app.ui.components.PrimaryButton
 import com.simplify.app.ui.components.ScreenHeader
 import com.simplify.app.ui.components.ScreenScaffold
 import com.simplify.app.ui.components.SecondaryButton
 import com.simplify.app.ui.components.SectionHeader
-import com.simplify.app.ui.components.SelectField
 import com.simplify.app.ui.components.Tag
 import com.simplify.app.ui.components.TagStyle
 import com.simplify.app.ui.components.TextLinkButton
@@ -42,7 +41,6 @@ import com.simplify.app.ui.components.Toggle
 import com.simplify.app.ui.components.TransactionRow
 import com.simplify.app.ui.components.WarningCallout
 import com.simplify.app.ui.components.boldLead
-import com.simplify.app.ui.components.labelRes
 import com.simplify.app.ui.theme.SimplifyTheme
 import com.simplify.app.util.Money
 import java.time.LocalDate
@@ -104,14 +102,11 @@ fun ImportReviewRoute(onImported: () -> Unit, onCancel: () -> Unit, viewModel: I
                     Text(row.merchant, style = t.body, color = c.text)
                     Text("−" + Money.format(row.amountSen), style = t.amountStrong, color = c.text)
                 }
-                SelectField(
-                    value = s.chosen[row.key],
-                    options = Category.entries,
-                    label = { cat -> stringResource(cat.labelRes) },
-                    placeholder = stringResource(R.string.review_choose_category),
+                CategoryChips(
+                    selected = s.chosen[row.key],
                     onSelect = { viewModel.choose(row.key, it) },
-                    contentDescription = stringResource(R.string.review_category_for, row.merchant),
                     modifier = Modifier.padding(top = 8.dp),
+                    groupLabel = stringResource(R.string.review_category_for, row.merchant),
                 )
             }
             if (i < plan.unclear.lastIndex || plan.duplicates.isNotEmpty()) DashedDivider()

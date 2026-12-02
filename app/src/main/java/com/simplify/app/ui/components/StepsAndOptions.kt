@@ -1,7 +1,6 @@
 package com.simplify.app.ui.components
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,19 +15,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -195,53 +186,5 @@ fun ProgressBarLarge(fraction: Float, description: String, modifier: Modifier = 
             }
     ) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(c.primary))
-    }
-}
-
-/** Looks like a text field; opens a list to pick from ("Choose a category"). */
-@Composable
-fun <T> SelectField(
-    value: T?,
-    options: List<T>,
-    label: @Composable (T) -> String,
-    placeholder: String,
-    onSelect: (T) -> Unit,
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    val c = SimplifyTheme.colors
-    var open by remember { mutableStateOf(false) }
-    Box(modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = SimplifyTheme.sizes.touchTarget)
-                .background(c.surface)
-                .border(SimplifyTheme.sizes.hairline, c.inputBorder)
-                .clickable(role = Role.DropdownList, onClickLabel = contentDescription) { open = true }
-                .semantics { this.contentDescription = contentDescription }
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(if (value != null) label(value) else placeholder, style = SimplifyTheme.type.bodyMedium, color = if (value == null) c.textSecondary else c.text, modifier = Modifier.weight(1f))
-            Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp).rotate(90f), tint = c.text)
-        }
-        // Square and flat like the rest of the app: ink hairline, no elevation shadow.
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RectangleShape,
-            containerColor = c.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            border = BorderStroke(SimplifyTheme.sizes.hairline, c.borderStrong),
-        ) {
-            options.forEach { o ->
-                DropdownMenuItem(
-                    text = { Text(label(o), style = SimplifyTheme.type.bodyMedium, color = c.text) },
-                    onClick = { open = false; onSelect(o) },
-                )
-            }
-        }
     }
 }

@@ -27,8 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplify.app.R
-import com.simplify.app.data.model.Category
 import com.simplify.app.ui.components.BottomActionBar
+import com.simplify.app.ui.components.CategoryChips
 import com.simplify.app.ui.components.DateTimePickerDialogs
 import com.simplify.app.ui.components.PickerField
 import com.simplify.app.ui.components.PrimaryButton
@@ -36,13 +36,11 @@ import com.simplify.app.ui.components.ScreenHeader
 import com.simplify.app.ui.components.ScreenScaffold
 import com.simplify.app.ui.components.SectionHeader
 import com.simplify.app.ui.components.SegmentedControl
-import com.simplify.app.ui.components.SelectChip
 import com.simplify.app.ui.components.SimplifyTextField
 import com.simplify.app.ui.components.Tag
 import com.simplify.app.ui.components.TagStyle
 import com.simplify.app.ui.components.WarningCallout
 import com.simplify.app.ui.components.boldLead
-import com.simplify.app.ui.components.labelRes
 import com.simplify.app.ui.theme.SimplifyTheme
 import com.simplify.app.util.Money
 import java.time.LocalDateTime
@@ -131,7 +129,7 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
         SimplifyTextField(s.note, viewModel::onNote, Modifier.padding(top = 12.dp), label = stringResource(R.string.quick_note))
 
         SectionHeader(stringResource(R.string.quick_category), Modifier.padding(top = 16.dp))
-        CategoryGrid(s.category, viewModel::onCategory)
+        CategoryChips(s.category, viewModel::onCategory)
         Spacer(Modifier.height(16.dp))
     }
 
@@ -165,23 +163,6 @@ fun DateBlock(
         PickerField(formatWhen(time), onOpenPicker, stringResource(R.string.date_time_cd), emphasis = guessedFrom != null)
         if (guessedFrom != null) {
             Text(stringResource(R.string.quick_time_guessed, guessedFrom.uppercase()), style = t.amountSmall, color = c.text)
-        }
-    }
-}
-
-/** Pick-one category chips, two per row so every label fits on one line. */
-@Composable
-fun CategoryGrid(selected: Category, onSelect: (Category) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Category.entries.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { cat ->
-                    SelectChip(
-                        stringResource(cat.labelRes), cat == selected, { onSelect(cat) },
-                        Modifier.weight(1f), category = cat, minHeight = 48.dp,
-                    )
-                }
-            }
         }
     }
 }

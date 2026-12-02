@@ -223,7 +223,6 @@
     <string name="review_needs_input">Needs your input</string>
     <string name="review_check">Check</string>
     <string name="review_unclear_meta">%1$s │ MERCHANT UNCLEAR</string>
-    <string name="review_choose_category">Choose a category</string>
     <string name="review_category_for">Category for %1$s</string>
     <string name="review_duplicate">Duplicate</string>
     <string name="review_duplicate_meta">%1$s │ ALREADY AUTO-LOGGED</string>

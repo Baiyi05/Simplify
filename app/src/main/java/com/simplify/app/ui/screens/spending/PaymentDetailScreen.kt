@@ -28,6 +28,7 @@ import com.simplify.app.R
 import com.simplify.app.data.model.PaymentSource
 import com.simplify.app.ui.components.BottomActionBar
 import com.simplify.app.ui.components.ButtonKind
+import com.simplify.app.ui.components.CategoryChips
 import com.simplify.app.ui.components.CheckRow
 import com.simplify.app.ui.components.ChipButton
 import com.simplify.app.ui.components.ConfirmDialog
@@ -100,7 +101,7 @@ fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: Paymen
         }
 
         SectionHeader(stringResource(R.string.quick_category), Modifier.padding(top = 12.dp))
-        CategoryGrid(s.category, viewModel::onCategory)
+        CategoryChips(s.category, viewModel::onCategory)
 
         if (s.askRule) {
             OutlinedBox(Modifier.padding(top = 10.dp)) {
