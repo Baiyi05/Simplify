@@ -38,11 +38,12 @@ class FakeAiApi(private val delayMs: Long = 1_500) : AiApi {
     /**
      * The demo statement: October 2026, 12 payments — the design's Review import board moved
      * to October so it doesn't duplicate the demo account's November payments.
-     * Anything that isn't a PDF fails like the backend would ("Couldn't read this file").
+     * The phone has already checked the text holds transactions; blank text fails like the
+     * backend would ("Couldn't read this file").
      */
-    override suspend fun parseStatement(pdf: ByteArray, fileName: String): ParseStatementResponse {
+    override suspend fun parseStatement(text: String, fileName: String): ParseStatementResponse {
         respond()
-        if (!(pdf.size > 4 && String(pdf, 0, 4, Charsets.US_ASCII) == "%PDF")) throw AiException("Not a readable PDF")
+        if (text.isBlank()) throw AiException("No transaction text")
         return ParseStatementResponse(
             transactions = listOf(
                 TransactionDto("2026-10-18", "Grab", 16.50, "Transport"), // already auto-logged

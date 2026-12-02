@@ -46,7 +46,12 @@ class AiException(message: String, cause: Throwable? = null) : Exception(message
 interface AiApi {
     suspend fun ask(request: AskRequest): AskResponse
     suspend fun insights(request: InsightsRequest): InsightsResponse
-    suspend fun parseStatement(pdf: ByteArray, fileName: String): ParseStatementResponse
+    /**
+     * /parse-statement with JSON {"text": ...}: the phone opens (and unlocks) the PDF itself and
+     * sends only the transaction lines, with name, wallet ID and phone number removed
+     * (StatementText). The PDF and its password never leave the phone.
+     */
+    suspend fun parseStatement(text: String, fileName: String): ParseStatementResponse
     suspend fun parseReceipt(image: ByteArray, fileName: String): ParseReceiptResponse
     suspend fun quickAdd(request: QuickAddRequest): QuickAddResponse
 }

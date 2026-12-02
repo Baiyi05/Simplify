@@ -207,6 +207,14 @@
     <string name="step_waiting">Waiting</string>
     <string name="step_next">Next</string>
     <string name="reading_cancel">Cancel import</string>
+    <string name="lock_title">This statement is locked.</string>
+    <string name="lock_body">Enter the password from TNG’s email.</string>
+    <string name="lock_field">Password</string>
+    <string name="lock_hint">Your TNG mobile number, e.g. 011-2345 6789</string>
+    <string name="lock_wrong">Wrong password. Check the number and try again.</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_unlocking">Unlocking…</string>
+    <string name="lock_note">Used once to open the file. Never saved or sent.</string>
 
     <!-- Review import -->
     <plurals name="review_title">
@@ -239,7 +247,7 @@
     <!-- Couldn't read file -->
     <string name="failed_title">Couldn’t read this file</string>
     <string name="failed_pdf_lead">This PDF has no readable text.</string>
-    <string name="failed_pdf_rest">It may be a scanned photo of a statement, or a password-protected file.</string>
+    <string name="failed_pdf_rest">It may be a scanned photo of a statement, or not a TNG statement.</string>
     <string name="failed_shot_lead">No payment found in this picture.</string>
     <string name="failed_shot_rest">Use a screenshot of the TNG payment receipt screen.</string>
     <string name="failed_what_you_can_do">What you can do</string>
