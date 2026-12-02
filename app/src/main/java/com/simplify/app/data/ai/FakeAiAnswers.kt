@@ -25,7 +25,12 @@ object FakeAiAnswers {
     fun ask(r: AskRequest): AskResponse {
         val q = r.question.lowercase()
         val left = round(r.budget - r.spent)
-        val top = r.by_category.sortedByDescending { it.spent }
+        val top = r.by_category.filter { it.spent > 0 }.sortedByDescending { it.spent }
+        // A new account: nothing to talk about yet (and nothing to pick a "biggest" from).
+        if (top.isEmpty()) return AskResponse(
+            answer = "**Nothing spent yet this month.** Add a payment or import a statement, then ask again.",
+            highlight = null, table = emptyList(), based_on = r.recent.size,
+        )
         val table = top.take(3).map { TableRowDto(names[it.category] ?: it.category, it.spent) }
         return when {
             listOf("afford", "concert", "ticket", "buy").any { it in q } -> AskResponse(

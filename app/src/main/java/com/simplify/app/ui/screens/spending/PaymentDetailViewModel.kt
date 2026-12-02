@@ -33,7 +33,11 @@ data class PaymentDetailUiState(
     val ruleSaved: Boolean = category != original.category && rule == RuleChoice.Always
 }
 
-class PaymentDetailViewModel(
+/*
+ * @JvmOverloads: the default ViewModel factory needs a (SavedStateHandle) constructor;
+ * without it, opening Payment detail crashed (NoSuchMethodException).
+ */
+class PaymentDetailViewModel @JvmOverloads constructor(
     handle: SavedStateHandle,
     private val repo: AccountRepository = Accounts.current,
 ) : ViewModel() {
