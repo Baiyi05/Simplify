@@ -101,6 +101,18 @@ class WelcomeTest {
         assertEquals(SessionMode.None, SessionStore.session.value.mode)
     }
 
+    @Test fun unconfiguredGoogleCannotPretendToAuthenticate_andDemoStillOpens() = runTest(dispatcher) {
+        val vm = welcome(com.simplify.app.data.auth.UnconfiguredAuthService())
+        assertEquals(false, vm.signInAvailable)
+        vm.continueWithGoogle()
+        advanceUntilIdle()
+        assertEquals(SessionMode.None, SessionStore.session.value.mode)
+        assertEquals(false, vm.state.value.signingIn)
+        vm.tryDemo()
+        advanceUntilIdle()
+        assertEquals(SessionMode.Demo, SessionStore.session.value.mode)
+    }
+
     @Test fun signInThatNeverAnswers_timesOut() = runTest(dispatcher) {
         val vm = welcome(object : AuthService {
             override suspend fun signInWithGoogle(): User = awaitCancellation()

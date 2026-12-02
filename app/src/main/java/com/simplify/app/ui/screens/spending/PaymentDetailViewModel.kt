@@ -2,6 +2,7 @@ package com.simplify.app.ui.screens.spending
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.repo.AccountRepository
 import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
@@ -11,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDateTime
 
 /** What the user said to "Always put Shopee in Shopping?". */
@@ -28,6 +31,8 @@ data class PaymentDetailUiState(
     /** Other payments from this merchant that would move with the rule. */
     val earlierCount: Int = 0,
     val confirmDelete: Boolean = false,
+    val saving: Boolean = false,
+    val saveFailed: Boolean = false,
 ) {
     val askRule: Boolean = category != original.category && rule == RuleChoice.Undecided
     val ruleSaved: Boolean = category != original.category && rule == RuleChoice.Always
@@ -82,14 +87,14 @@ class PaymentDetailViewModel @JvmOverloads constructor(
         if (finished) return
         val s = _state.value ?: return
         finished = true
-        val undoEdit = repo.update(s.original.copy(category = s.category, time = s.time, note = s.note.trim()))
-        val undoRule = if (s.rule == RuleChoice.Always && s.category != s.original.category) {
-            repo.saveRule(s.original.merchant, s.category, s.moveEarlier)
-        } else {
-            {}
+        perform {
+            val undo = repo.updateConfirmed(
+                s.original.copy(category = s.category, time = s.time, note = s.note.trim()),
+                rememberRule = s.rule == RuleChoice.Always && s.category != s.original.category,
+                moveEarlier = s.moveEarlier,
+            )
+            SpendingToasts.edited(s.original.merchant, undo)
         }
-        SpendingToasts.edited(s.original.merchant) { undoRule(); undoEdit() }
-        done.send(Unit)
     }
 
     fun delete() {
@@ -97,8 +102,22 @@ class PaymentDetailViewModel @JvmOverloads constructor(
         val s = _state.value ?: return
         finished = true
         _state.update { it?.copy(confirmDelete = false) }
-        repo.delete(s.original.id)
-        done.send(Unit)
+        perform { repo.deleteConfirmed(s.original.id) }
+    }
+
+    private fun perform(change: suspend () -> Unit) {
+        _state.update { it?.copy(saving = true, saveFailed = false) }
+        viewModelScope.launch {
+            try {
+                change()
+                done.send(Unit)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                finished = false
+                _state.update { it?.copy(saving = false, saveFailed = true) }
+            }
+        }
     }
 
     private fun choiceFor(t: LocalDateTime): DateChoice {

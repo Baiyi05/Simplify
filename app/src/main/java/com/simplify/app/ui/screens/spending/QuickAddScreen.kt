@@ -73,6 +73,9 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
             }
         },
     ) {
+        if (s.saveFailed) {
+            WarningCallout(androidx.compose.ui.text.AnnotatedString(stringResource(R.string.payment_save_failed)))
+        }
         SimplifyTextField(
             s.text, viewModel::onText,
             Modifier.padding(top = 14.dp),

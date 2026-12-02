@@ -97,32 +97,70 @@ class AccountRepository internal constructor(
         payments.value.filter { it.id != payment.id && it.merchant.equals(payment.merchant, ignoreCase = true) && it.category != category }
 
     fun add(payment: Payment): () -> Unit {
-        val id = CompletableDeferred<Long>()
-        write { id.complete(dao.insert(PaymentEntity.of(payment, keepId = false))) }
+        val id = submit { dao.insert(PaymentEntity.of(payment, keepId = false)) }
         return { write { dao.delete(id.await()) } }
     }
 
     fun addAll(batch: List<Payment>): () -> Unit {
-        val ids = CompletableDeferred<List<Long>>()
-        write { ids.complete(dao.insertAll(batch.map { PaymentEntity.of(it, keepId = false) })) }
+        val ids = submit { dao.insertAll(batch.map { PaymentEntity.of(it, keepId = false) }) }
         return { write { dao.deleteAll(ids.await()) } }
     }
 
+    /** UI success is emitted only after Room has committed the write. */
+    suspend fun addConfirmed(payment: Payment): () -> Unit {
+        val id = submit { dao.insert(PaymentEntity.of(payment, keepId = false)) }.await()
+        return { write { dao.delete(id) } }
+    }
+
+    suspend fun addAllConfirmed(batch: List<Payment>): () -> Unit {
+        val ids = submit { dao.insertAll(batch.map { PaymentEntity.of(it, keepId = false) }) }.await()
+        return { write { dao.deleteAll(ids) } }
+    }
+
+    suspend fun updateConfirmed(payment: Payment, rememberRule: Boolean, moveEarlier: Boolean): () -> Unit {
+        val key = payment.merchant.lowercase()
+        val previous = submit {
+            db.withTransaction {
+                val old = dao.payment(payment.id) ?: error("Payment no longer exists")
+                val rule = if (rememberRule) dao.rule(key) else null
+                val moved = if (rememberRule && moveEarlier) dao.sameMerchantNotIn(key, payment.category).filter { it.id != payment.id } else emptyList()
+                dao.upsert(PaymentEntity.of(payment))
+                if (rememberRule) {
+                    dao.upsertRule(CategoryRuleEntity(key, payment.category))
+                    dao.upsertAll(moved.map { it.copy(category = payment.category) })
+                }
+                Triple(old, rule, moved)
+            }
+        }.await()
+        return {
+            write {
+                db.withTransaction {
+                    dao.upsert(previous.first)
+                    if (rememberRule) {
+                        if (previous.second == null) dao.deleteRule(key) else dao.upsertRule(previous.second!!)
+                        dao.upsertAll(previous.third)
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun deleteConfirmed(id: Long) { submit { dao.delete(id) }.await() }
+
     fun update(payment: Payment): () -> Unit {
-        val before = CompletableDeferred<PaymentEntity?>()
-        write {
+        val before = submit {
             val old = dao.payment(payment.id)
-            before.complete(old)
             if (old != null) dao.upsert(PaymentEntity.of(payment))
+            old
         }
         return { write { before.await()?.let { dao.upsert(it) } } }
     }
 
     fun delete(id: Long): () -> Unit {
-        val before = CompletableDeferred<PaymentEntity?>()
-        write {
-            before.complete(dao.payment(id))
+        val before = submit {
+            val old = dao.payment(id)
             dao.delete(id)
+            old
         }
         return { write { before.await()?.let { dao.upsert(it) } } }
     }
@@ -130,14 +168,13 @@ class AccountRepository internal constructor(
     /** Saves "Always put [merchant] in [category]"; optionally moves its other payments too. */
     fun saveRule(merchant: String, category: Category, moveEarlier: Boolean): () -> Unit {
         val key = merchant.lowercase()
-        val before = CompletableDeferred<Pair<CategoryRuleEntity?, List<PaymentEntity>>>()
-        write {
+        val before = submit {
             db.withTransaction {
                 val rule = dao.rule(key)
                 val moved = if (moveEarlier) dao.sameMerchantNotIn(key, category) else emptyList()
-                before.complete(rule to moved)
                 dao.upsertRule(CategoryRuleEntity(key, category))
                 dao.upsertAll(moved.map { it.copy(category = category) })
+                rule to moved
             }
         }
         return {
@@ -160,21 +197,53 @@ class AccountRepository internal constructor(
     fun setLimit(month: YearMonth, c: Category, sen: Long?): () -> Unit =
         editMonth(month) { it.copy(limits = it.limits + (c to sen?.coerceAtLeast(0))) }
 
-    private fun editMonth(month: YearMonth, change: (Budget) -> Budget): () -> Unit {
+    suspend fun setMonthlyConfirmed(month: YearMonth, sen: Long?) {
+        confirmBudgetEdit(month) { it.copy(monthlySen = sen?.coerceAtLeast(0)) }
+    }
+
+    suspend fun setLimitConfirmed(month: YearMonth, c: Category, sen: Long?) {
+        confirmBudgetEdit(month) { it.copy(limits = it.limits + (c to sen?.coerceAtLeast(0))) }
+    }
+
+    /** Increment against the latest database value, so rapid taps cannot lose updates. */
+    suspend fun adjustLimit(month: YearMonth, c: Category, delta: Long): Pair<Long, () -> Unit> {
+        val (budget, undo) = confirmBudgetEdit(month) { b ->
+            b.copy(limits = b.limits + (c to ((b.limit(c) ?: 0L) + delta).coerceAtLeast(0)))
+        }
+        return (budget.limit(c) ?: 0L) to undo
+    }
+
+    suspend fun assignRemainingToOther(month: YearMonth): Pair<Long, () -> Unit> {
+        val (budget, undo) = confirmBudgetEdit(month) { b ->
+            b.copy(limits = b.limits + (Category.Other to ((b.limit(Category.Other) ?: 0L) + (b.unassignedSen ?: 0L).coerceAtLeast(0))))
+        }
+        return (budget.limit(Category.Other) ?: 0L) to undo
+    }
+
+    private data class BudgetChange(val previous: Pair<MonthBudgetEntity?, List<CategoryLimitEntity>>, val budget: Budget)
+
+    private suspend fun confirmBudgetEdit(month: YearMonth, change: (Budget) -> Budget): Pair<Budget, () -> Unit> {
+        val (done, undo) = editMonthOperation(month, change)
+        return done.await().budget to undo
+    }
+
+    private fun editMonth(month: YearMonth, change: (Budget) -> Budget): () -> Unit = editMonthOperation(month, change).second
+
+    private fun editMonthOperation(month: YearMonth, change: (Budget) -> Budget): Pair<CompletableDeferred<BudgetChange>, () -> Unit> {
         val key = month.toString()
-        val before = CompletableDeferred<Pair<MonthBudgetEntity?, List<CategoryLimitEntity>>>()
-        write {
+        val before = submit {
             db.withTransaction {
-                before.complete(dao.budget(key) to dao.limitsFor(key))
+                val previous = dao.budget(key) to dao.limitsFor(key)
                 val now = book(dao.budgets(), dao.limits()).forMonth(month) // carried forward if the month has none yet
                 val next = change(now)
                 dao.upsertBudget(MonthBudgetEntity(key, next.monthlySen))
                 dao.upsertLimits(Category.entries.map { CategoryLimitEntity(key, it, next.limit(it)) })
+                BudgetChange(previous, next)
             }
         }
-        return {
+        val undo: () -> Unit = {
             write {
-                val (b, limits) = before.await()
+                val (b, limits) = before.await().previous
                 db.withTransaction {
                     dao.deleteBudget(key)
                     dao.deleteLimits(key)
@@ -183,6 +252,7 @@ class AccountRepository internal constructor(
                 }
             }
         }
+        return before to undo
     }
 
     fun setAlertAt80(on: Boolean) = write { dao.putSettings((dao.settings() ?: AccountSettingsEntity()).copy(alertAt80 = on)) }
@@ -192,15 +262,14 @@ class AccountRepository internal constructor(
 
     /** Settings › Delete all my data: this account only. */
     fun clearAll() = write { dao.clearAll() }
+    suspend fun clearAllConfirmed() { submit { dao.clearAll() }.await() }
 
     /** Demo account: rebuild it in [scenario] (Settings › Demo data). */
     fun applyScenario(scenario: DemoScenario) = write { seed(db, scenario) }
 
     /** "Try the demo account" again on an open demo account: refill it if it was emptied. */
     internal suspend fun seedIfEmptyNow() {
-        val done = CompletableDeferred<Unit>()
-        queue.send { seedIfEmpty(db); done.complete(Unit) }
-        done.await()
+        submit { seedIfEmpty(db) }.await()
     }
 
     /** Waits until every write made so far is saved (tests, and before closing). */
@@ -214,9 +283,20 @@ class AccountRepository internal constructor(
     internal fun close() {
         runBlocking {
             flush()
+            queue.close()
             scope.coroutineContext[Job]?.cancelAndJoin()
         }
         db.close()
+    }
+
+    private fun <T> submit(block: suspend () -> T): CompletableDeferred<T> {
+        val result = CompletableDeferred<T>()
+        val sent = queue.trySend {
+            try { result.complete(block()) }
+            catch (error: Exception) { result.completeExceptionally(error) }
+        }
+        if (sent.isFailure) result.completeExceptionally(IllegalStateException("Account is closed"))
+        return result
     }
 
     private fun write(block: suspend () -> Unit) {

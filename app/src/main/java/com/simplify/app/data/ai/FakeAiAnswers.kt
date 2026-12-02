@@ -23,6 +23,11 @@ object FakeAiAnswers {
     private fun round(v: Double) = BigDecimal(v).setScale(2, RoundingMode.HALF_UP).toDouble()
 
     fun ask(r: AskRequest): AskResponse {
+        if (!r.budget_set) return AskResponse(
+            "You have spent ${rm(r.spent)} this month. Set a monthly budget before assessing how much is available to spend.",
+            rm(r.spent), emptyList(), r.recent.size,
+        )
+        if (r.spent == 0.0) return AskResponse("No payments have been recorded this month.", null, emptyList(), 0)
         val q = r.question.lowercase()
         val left = round(r.budget - r.spent)
         val top = r.by_category.filter { it.spent > 0 }.sortedByDescending { it.spent }

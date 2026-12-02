@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.simplify.app.data.db.AppDatabase
 import com.simplify.app.data.db.SessionEntity
 import com.simplify.app.data.repo.Accounts
+import com.simplify.app.data.fake.FakeLogStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +63,7 @@ object SessionStore {
         storage = s
         val session = s.read()
         Accounts.open(session)
+        FakeLogStatus.useDemo(session.mode == SessionMode.Demo)
         _session.value = session
     }
 
@@ -79,6 +81,7 @@ object SessionStore {
     private fun save(s: Session, seedDemo: Boolean = false) {
         storage?.write(s)
         Accounts.open(s, seedDemo)
+        FakeLogStatus.useDemo(s.mode == SessionMode.Demo)
         _session.value = s
     }
 }

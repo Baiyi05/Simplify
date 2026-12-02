@@ -63,6 +63,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _aiOffline = MutableStateFlow(AiApiProvider.fake.alwaysFail)
@@ -71,6 +73,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** "Saved 46 payments as CSV." Cleared when leaving. */
     private val _exported = MutableStateFlow<Int?>(null)
     val exported: StateFlow<Int?> = _exported.asStateFlow()
+    private val _exportFailed = MutableStateFlow(false)
+    val exportFailed: StateFlow<Boolean> = _exportFailed.asStateFlow()
+    private val _deleteFailed = MutableStateFlow(false)
+    val deleteFailed: StateFlow<Boolean> = _deleteFailed.asStateFlow()
+    private var deleting = false
 
     private val repo = Accounts.current
     val payments = repo.payments
@@ -88,10 +95,20 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun export(uri: Uri) {
         val payments = repo.payments.value
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { it.write(PaymentsCsv.build(payments).toByteArray()) }
+            _exportFailed.value = false
+            _exported.value = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                        ?: throw IOException("No export destination")
+                    stream.use { it.write(PaymentsCsv.build(payments).toByteArray(Charsets.UTF_8)) }
+                }
+                _exported.value = payments.size
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _exportFailed.value = true
             }
-            _exported.value = payments.size
         }
     }
 
@@ -102,7 +119,19 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         SessionStore.signOut()
     }
 
-    fun deleteAll() = SessionStore.deleteAllData()
+    fun deleteAll(onDeleted: () -> Unit) {
+        if (deleting) return
+        deleting = true
+        _deleteFailed.value = false
+        viewModelScope.launch {
+            try {
+                repo.clearAllConfirmed()
+                onDeleted()
+            } catch (error: CancellationException) { throw error }
+            catch (_: Exception) { _deleteFailed.value = true }
+            finally { deleting = false }
+        }
+    }
 }
 
 @Composable
@@ -121,6 +150,8 @@ fun SettingsRoute(
     val payments by viewModel.payments.collectAsStateWithLifecycle()
     val aiOffline by viewModel.aiOffline.collectAsStateWithLifecycle()
     val exported by viewModel.exported.collectAsStateWithLifecycle()
+    val exportFailed by viewModel.exportFailed.collectAsStateWithLifecycle()
+    val deleteFailed by viewModel.deleteFailed.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -153,13 +184,17 @@ fun SettingsRoute(
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
                 val google = session.mode == SessionMode.Google
                 OneLineText(if (google) session.name else stringResource(R.string.settings_demo_account), t.bodyStrong, c.text)
-                OneLineText(stringResource(if (google) R.string.settings_signed_in_google else R.string.settings_no_sign_in), t.meta, c.textSecondary)
+                OneLineText(stringResource(if (google && AuthProvider.auth.available) R.string.settings_signed_in_google
+                    else if (google) R.string.settings_local_profile else R.string.settings_no_sign_in), t.meta, c.textSecondary)
             }
             SecondaryButton(stringResource(R.string.settings_sign_out), viewModel::signOut)
         }
 
         // Auto-log
         SectionHeader(stringResource(R.string.settings_autolog), Modifier.padding(top = 18.dp))
+        if (session.mode != SessionMode.Demo) {
+            com.simplify.app.ui.components.WarningCallout(AnnotatedString(stringResource(R.string.automatic_features_unavailable)))
+        }
         ToggleRow(stringResource(R.string.settings_read_tng), autoLogOn, viewModel::setAutoLog, divider = true)
         if (autoLogOn) {
             StatusRow(
@@ -208,6 +243,10 @@ fun SettingsRoute(
             stringResource(R.string.settings_delete_all), { confirmDelete = true },
             Modifier.fillMaxWidth().padding(top = 10.dp), kind = ButtonKind.Destructive, icon = R.drawable.ic_delete,
         )
+        if (exportFailed) {
+            com.simplify.app.ui.components.WarningCallout(AnnotatedString(stringResource(R.string.settings_export_failed)))
+        }
+        if (deleteFailed) com.simplify.app.ui.components.WarningCallout(AnnotatedString(stringResource(R.string.delete_data_failed)))
 
         // Demo data (for the judges). The states rebuild the demo account, so they are
         // only offered there: a signed-in account's data is never replaced.
@@ -262,8 +301,7 @@ fun SettingsRoute(
             dismissLabel = stringResource(R.string.settings_keep_data),
             onConfirm = {
                 confirmDelete = false
-                viewModel.deleteAll()
-                onDeleted()
+                viewModel.deleteAll(onDeleted)
             },
             onDismiss = { confirmDelete = false },
         )

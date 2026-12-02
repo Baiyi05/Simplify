@@ -36,3 +36,8 @@ res: {"amount":6.50,"merchant":"Mamak","when":"2026-11-24T08:42:00+08:00","categ
 
 Errors: HTTP 4xx/5xx → the "Couldn't reach Simplify AI" / "Couldn't read file" screens.
 Categories: Food, Transport, Toll, Shopping, Bills, Other.
+
+Optional budget flags: /ask accepts budget_set (defaults to true for older clients).
+Each by_category row may include limit_set (also defaults to true).
+false means no budget/limit has been configured; its numeric zero is only a placeholder,
+and must not be interpreted as overspending or a spending allowance of zero.

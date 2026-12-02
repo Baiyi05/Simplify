@@ -85,11 +85,15 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
             }
         },
     ) {
+        if (s.errors.persistence) com.simplify.app.ui.components.WarningCallout(
+            androidx.compose.ui.text.AnnotatedString(stringResource(R.string.budget_save_failed)),
+        )
         SimplifyTextField(
             b.monthlySen?.let { (it / 100).toString() }.orEmpty(), viewModel::typeMonthly,
             Modifier.padding(top = 12.dp),
             label = stringResource(R.string.budget_monthly),
             placeholder = stringResource(R.string.budget_monthly_hint),
+            error = if (s.errors.monthly) stringResource(R.string.budget_invalid_amount) else null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
 
@@ -120,11 +124,13 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
                 onType = { viewModel.typeLimit(row.category, it) },
                 onMinus = { viewModel.step(row.category, -5_000) },
                 onPlus = { viewModel.step(row.category, 5_000) },
+                error = if (row.category in s.errors.categories) stringResource(R.string.budget_invalid_amount) else null,
             )
             if (i < s.rows.lastIndex) DashedDivider()
         }
 
         SectionHeader(stringResource(R.string.budget_notifications), Modifier.padding(top = 10.dp))
+        Text(stringResource(R.string.budget_notification_not_ready), style = t.bodySmall, color = c.textSecondary)
         ToggleRow(stringResource(R.string.budget_alert_80), s.settings.alertAt80, viewModel::setAlertAt80, divider = true)
         ToggleRow(stringResource(R.string.budget_sunday), s.settings.sundaySummary, viewModel::setSundaySummary)
         Spacer(Modifier.height(16.dp))
@@ -140,6 +146,7 @@ private fun CategoryLimitRow(
     onType: (String) -> Unit,
     onMinus: () -> Unit,
     onPlus: () -> Unit,
+    error: String? = null,
 ) {
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
@@ -183,6 +190,7 @@ private fun CategoryLimitRow(
                     row.limitSen?.let { (it / 100).toString() }.orEmpty(), onType, Modifier.weight(1f),
                     label = stringResource(R.string.budget_limit), emphasis = true,
                     placeholder = stringResource(R.string.budget_limit_hint),
+                    error = error,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 val minusCd = stringResource(R.string.budget_minus_cd)

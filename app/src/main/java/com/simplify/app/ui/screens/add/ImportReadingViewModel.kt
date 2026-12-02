@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
+import com.simplify.app.data.ai.AiUploads
 import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.session.SessionMode
 import com.simplify.app.data.session.SessionStore
@@ -18,6 +19,7 @@ import com.simplify.app.ui.components.StepState
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,7 +101,7 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(fileName = name) }
 
         // 1. Open the PDF and read the pages (on the phone), unlocking it if needed.
-        var pdf: ByteArray? = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
+        var pdf: ByteArray? = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(uri)?.use { AiUploads.read(it) } }.getOrNull() }
         if (pdf == null) return fail(name)
         var opened = withContext(Dispatchers.Default) { StatementPdf.open(pdf!!, null) }
         if (opened == PdfOpen.Locked) {
@@ -128,7 +130,8 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
         // 2. Find transactions (Simplify AI). Percent creeps towards 80 while waiting.
         _state.update { it.copy(current = ReadStep.Find) }
         val response = try {
-            viewModelScope.async { AiApiProvider.api.parseStatement(text, name) }.let { call ->
+            coroutineScope {
+                val call = async { AiApiProvider.api.parseStatement(text, name) }
                 while (call.isActive) {
                     delay(120)
                     _state.update { it.copy(percent = (it.percent + maxOf(1, (80 - it.percent) / 8)).coerceAtMost(80)) }
@@ -141,7 +144,7 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
 
         // 3. Sort by category, 4. strip wallet ID / phone number, 5. drop the PDF.
         _state.update { it.copy(current = ReadStep.Sort, percent = 86) }
-        val plan = ImportPlanner.plan(response, repo.payments.value, name) // duplicates: the real data
+        val plan = ImportPlanner.plan(response, repo.payments.value, name, repo::categoryRuleFor)
         delay(350)
         _state.update { it.copy(current = ReadStep.Privacy, percent = 93) } // Privacy.cleanMerchant ran in plan()
         delay(350)

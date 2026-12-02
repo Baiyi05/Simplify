@@ -58,6 +58,7 @@ class WelcomeViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(WelcomeUiState())
     val state: StateFlow<WelcomeUiState> = _state.asStateFlow()
+    val signInAvailable: Boolean get() = auth.available
     private var signIn: Job? = null
 
     init {
@@ -68,6 +69,10 @@ class WelcomeViewModel(
 
     /** Google sign-in; on success the app shows the new account's first-run Summary. */
     fun continueWithGoogle() {
+        if (!auth.available) {
+            _state.value = WelcomeUiState(failed = true)
+            return
+        }
         if (signIn?.isActive == true) return
         _state.value = WelcomeUiState(signingIn = true)
         signIn = viewModelScope.launch {
@@ -131,10 +136,12 @@ fun WelcomeRoute(viewModel: WelcomeViewModel = viewModel()) {
         }
         Text(stringResource(R.string.welcome_privacy), style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 14.dp))
         if (s.failed) WarningCallout(AnnotatedString(stringResource(R.string.welcome_sign_in_failed)), Modifier.padding(top = 12.dp))
+        if (!viewModel.signInAvailable) WarningCallout(AnnotatedString(stringResource(R.string.welcome_google_unavailable)), Modifier.padding(top = 12.dp))
         Column(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryButton(
                 stringResource(if (s.signingIn) R.string.welcome_signing_in else R.string.welcome_google),
                 viewModel::continueWithGoogle, Modifier.fillMaxWidth(), height = 50.dp, // taps ignored while signing in
+                enabled = viewModel.signInAvailable && !s.signingIn,
             )
             SecondaryButton(stringResource(R.string.welcome_demo), viewModel::tryDemo, Modifier.fillMaxWidth(), height = 46.dp)
         }

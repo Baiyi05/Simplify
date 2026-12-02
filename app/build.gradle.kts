@@ -16,6 +16,12 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        val aiUrl = providers.gradleProperty("aiBaseUrl")
+            .orElse("https://simplify-backend-six.vercel.app/").get()
+            .replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "AI_BASE_URL", "\"$aiUrl\"")
+        buildConfigField("boolean", "USE_FAKE_AI", providers.gradleProperty("useFakeAi").orElse("false").get().toBooleanStrict().toString())
+        buildConfigField("boolean", "USE_FAKE_AUTH", providers.gradleProperty("useFakeAuth").orElse("false").get().toBooleanStrict().toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +40,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -41,6 +48,9 @@ android {
 }
 
 dependencies {
+    implementation(libs.okhttp)
+    implementation(libs.moshi.kotlin)
+    testImplementation(libs.okhttp.mockwebserver)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

@@ -12,7 +12,8 @@ export const askRequestSchema = z.object({
   question: z.string().trim().min(1).max(4000),
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   budget: money, spent: money, days_left: z.number().int().min(0).max(31),
-  by_category: z.array(z.object({ category: categorySchema, spent: money, limit: money }).strict()).max(6)
+  budget_set: z.boolean().optional(),
+  by_category: z.array(z.object({ category: categorySchema, spent: money, limit: money, limit_set: z.boolean().optional() }).strict()).max(6)
     .refine(rows => new Set(rows.map(row => row.category)).size === rows.length, "Duplicate category"),
   recent: z.array(transactionSchema).max(500),
 }).strict();
@@ -35,6 +36,7 @@ export const statementResponseSchema = z.object({
     date, merchant: label, amount: money, reason: z.string().min(1).max(200),
   }).strict()).max(1000),
 }).strict();
+export const statementTextRequestSchema = z.object({ text: z.string().trim().min(1) }).strict();
 // Null means the file is unreadable, not a statement, or missing required evidence.
 export const statementExtractionSchema = z.object({ result: statementResponseSchema.nullable() }).strict();
 export const receiptExtractionSchema = z.object({ result: transactionSchema.nullable() }).strict();

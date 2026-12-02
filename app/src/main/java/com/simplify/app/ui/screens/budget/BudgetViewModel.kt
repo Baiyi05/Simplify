@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.time.YearMonth
 
 /** [limitSen] and [status] are null while the limit is not set. */
@@ -26,7 +29,10 @@ data class BudgetUiState(
     val rows: List<CategoryBudgetRow>,
     val open: Category?,
     val settings: AccountSettings = AccountSettings(),
+    val errors: BudgetInputErrors = BudgetInputErrors(),
 )
+
+data class BudgetInputErrors(val monthly: Boolean = false, val categories: Set<Category> = emptySet(), val persistence: Boolean = false)
 
 /** "Budget saved. Food & mamak limit is now RM 450." with Undo. */
 data class BudgetToast(val id: Long, val category: Category, val limitSen: Long, val undo: () -> Unit)
@@ -46,7 +52,12 @@ object BudgetMath {
     fun otherAfterAdding(budget: Budget): Long = (budget.limit(Category.Other) ?: 0L) + (budget.unassignedSen ?: 0L).coerceAtLeast(0)
 
     /** Field text to sen; empty = not set. Whole ringgit, as in the design. */
-    fun parseRm(text: String): Long? = text.filter(Char::isDigit).take(7).toLongOrNull()?.times(100)
+    fun parseRm(text: String): Long? {
+        val value = text.trim().replace(Regex("(?i)^RM\\s*"), "")
+        if (!Regex("(?:\\d{1,7}|\\d{1,3}(?:,\\d{3}){1,2})").matches(value)) return null
+        val digits = value.replace(",", "")
+        return digits.takeIf { it.length <= 7 }?.toLongOrNull()?.times(100)
+    }
 }
 
 /** This month's budget. Saved per month in the account's database; edits show on Summary at once. */
@@ -55,11 +66,12 @@ class BudgetViewModel(private val repo: AccountRepository = Accounts.current) : 
 
     // Design: Food starts open. A new account (no budget) starts with every row closed.
     private val open = MutableStateFlow(if (repo.budgets.value.forMonth(month).isSet) Category.Food else null)
+    private val errors = MutableStateFlow(BudgetInputErrors())
 
     val state: StateFlow<BudgetUiState> =
-        combine(repo.budgets, repo.payments, repo.settings, open) { b, p, s, o ->
+        combine(repo.budgets, repo.payments, repo.settings, open, errors) { b, p, s, o, e ->
             val budget = b.forMonth(month)
-            BudgetUiState(budget, BudgetMath.rows(budget, p, month), o, s)
+            BudgetUiState(budget, BudgetMath.rows(budget, p, month), o, s, e)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial())
 
     private fun initial(): BudgetUiState {
@@ -77,23 +89,48 @@ class BudgetViewModel(private val repo: AccountRepository = Accounts.current) : 
     fun step(c: Category, deltaSen: Long) {
         val now = state.value.budget.limit(c)
         if (now == null && deltaSen < 0) return
-        setLimit(c, (now ?: 0L) + deltaSen)
+        saveLimitChange(c) { repo.adjustLimit(month, c, deltaSen) }
     }
 
     /** −50 / +50 / Add to Other: saved straight away, with a toast and Undo. */
-    private fun setLimit(c: Category, sen: Long) {
-        val v = sen.coerceAtLeast(0)
-        val undo = repo.setLimit(month, c, v)
-        _toast.value = BudgetToast(nextToast++, c, v, undo)
+    private fun saveLimitChange(c: Category, change: suspend () -> Pair<Long, () -> Unit>) {
+        errors.update { it.copy(categories = it.categories - c, persistence = false) }
+        save {
+            val (value, undo) = change()
+            _toast.value = BudgetToast(nextToast++, c, value, undo)
+        }
+    }
+
+    private fun save(change: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { change(); errors.update { it.copy(persistence = false) } }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) {
+                _toast.value = null
+                errors.update { it.copy(persistence = true) }
+            }
+        }
     }
 
     /** Typing in a limit field: saved quietly (no toast for every keystroke). */
-    fun typeLimit(c: Category, text: String) { repo.setLimit(month, c, BudgetMath.parseRm(text)) }
+    fun typeLimit(c: Category, text: String) {
+        _toast.value = null
+        val parsed = BudgetMath.parseRm(text)
+        val invalid = text.isNotBlank() && parsed == null
+        errors.update { it.copy(categories = if (invalid) it.categories + c else it.categories - c) }
+        if (!invalid) save { repo.setLimitConfirmed(month, c, parsed); _toast.value = null }
+    }
 
     /** Saving a monthly amount sets the budget (Summary stops saying NOT SET). */
-    fun typeMonthly(text: String) { repo.setMonthly(month, BudgetMath.parseRm(text)) }
+    fun typeMonthly(text: String) {
+        _toast.value = null
+        val parsed = BudgetMath.parseRm(text)
+        val invalid = text.isNotBlank() && parsed == null
+        errors.update { it.copy(monthly = invalid) }
+        if (!invalid) save { repo.setMonthlyConfirmed(month, parsed); _toast.value = null }
+    }
 
-    fun addToOther() = setLimit(Category.Other, BudgetMath.otherAfterAdding(state.value.budget))
+    fun addToOther() = saveLimitChange(Category.Other) { repo.assignRemainingToOther(month) }
 
     fun setAlertAt80(on: Boolean) = repo.setAlertAt80(on)
     fun setSundaySummary(on: Boolean) = repo.setSundaySummary(on)

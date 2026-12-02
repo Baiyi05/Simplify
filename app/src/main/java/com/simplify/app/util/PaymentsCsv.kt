@@ -20,7 +20,9 @@ object PaymentsCsv {
 
     /** Quotes a cell when needed; a leading = + - @ is escaped so spreadsheets don't run it as a formula. */
     fun cell(v: String): String {
-        val safe = if (v.firstOrNull() in setOf('=', '+', '-', '@')) "'$v" else v
-        return if (safe.any { it == ',' || it == '"' || it == '\n' }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
+        val formula = v.trimStart().firstOrNull() in setOf('=', '+', '-', '@')
+        val controlPrefix = v.firstOrNull() in setOf('\t', '\r', '\n')
+        val safe = if (formula || controlPrefix) "'$v" else v
+        return if (safe.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
     }
 }

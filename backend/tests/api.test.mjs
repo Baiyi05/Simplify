@@ -178,3 +178,39 @@ test("PDF identity headers are removed from text sent upstream", async () => {
   const bytes = statementPdf(["Touch n Go eWallet Statement", "Wallet ID: SECRET-WALLET", "Phone: 0123456789", "2026-11-19 Test Cafe RM 12.50"]);
   assert.equal((await parseStatement(uploadRequest("file", bytes, "application/pdf"))).status, 200);
 });
+
+test("statement accepts the phone's redacted JSON text without uploading a PDF", async () => {
+  const text = "Date Description Amount (RM)\n2026-11-19 Test Cafe 12.50";
+  provider({ result: { transactions: [transaction], needs_review: [] } }, body => {
+    assert.equal(body.messages.at(-1).content, text);
+    assert.doesNotMatch(JSON.stringify(body), /file_data/);
+  });
+  const response = await parseStatement(jsonRequest({ text }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { transactions: [transaction], needs_review: [] });
+});
+
+test("statement JSON rejects missing, empty, oversized and extra private fields before AI", async () => {
+  mock.method(globalThis, "fetch", () => { throw new Error("Must not call AI"); });
+  for (const input of [{}, { text: " " }, { text: 12 }, { text: "test", password: "secret" }]) {
+    assert.equal((await parseStatement(jsonRequest(input))).status, 400);
+  }
+  assert.equal((await parseStatement(jsonRequest({ text: "a".repeat(80_001) }))).status, 413);
+});
+
+test("statement JSON without recognized transactions returns 422", async () => {
+  provider({ result: { transactions: [], needs_review: [] } });
+  assert.equal((await parseStatement(jsonRequest({ text: "No transactions here" }))).status, 422);
+});
+
+test("unset budget does not create a zero-budget remaining allowance", async () => {
+  provider({ answer: "Set a budget to assess affordability.", highlight: "", table: [], based_on: 1 }, body => {
+    const data = JSON.parse(body.messages.at(-1).content);
+    assert.equal(data.budget_set, false);
+    assert.equal(data.remaining_budget, null);
+    assert.equal(data.daily_remaining_budget, null);
+  });
+  const response = await ask(jsonRequest({ ...budget, budget: 0, budget_set: false,
+    by_category: [{ category: "Food", spent: 12.5, limit: 0, limit_set: false }] }));
+  assert.equal(response.status, 200);
+});

@@ -7,7 +7,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
+import com.simplify.app.data.ai.AiDates
+import com.simplify.app.data.ai.AiUploads
 import com.simplify.app.data.fake.FakeLogStatus
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
-import java.time.OffsetDateTime
+import java.io.IOException
 
 data class AddUiState(
     val autoLogOn: Boolean = FakeLogStatus.autoLogOn.value,
@@ -40,9 +43,14 @@ object AddRequests {
 }
 
 class AddViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = Accounts.current
     private val _state = MutableStateFlow(AddUiState())
     val state: StateFlow<AddUiState> = _state.asStateFlow()
     val events = OneShotEvents<AddEvent>()
+
+    init {
+        viewModelScope.launch { FakeLogStatus.autoLogOn.collect { enabled -> _state.value = _state.value.copy(autoLogOn = enabled) } }
+    }
 
     /** A statement PDF was picked: Reading takes it from here. */
     fun onStatementPicked(uri: Uri) {
@@ -58,18 +66,27 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
             val resolver = getApplication<Application>().contentResolver
             val name = withContext(Dispatchers.IO) { displayName(uri) }
             try {
-                val bytes = withContext(Dispatchers.IO) { resolver.openInputStream(uri)?.use { it.readBytes() } } ?: ByteArray(0)
+                val bytes = withContext(Dispatchers.IO) { resolver.openInputStream(uri)?.use { AiUploads.read(it) } } ?: ByteArray(0)
                 val r = AiApiProvider.api.parseReceipt(bytes, name)
                 QuickAddPrefill.set(
                     QuickAddPrefill.Prefill(
                         merchant = Privacy.cleanMerchant(r.merchant.orEmpty()),
                         amountSen = r.amount?.let { BigDecimal(it.toString()).movePointRight(2).toLong() },
-                        category = r.category?.let { c -> Category.entries.firstOrNull { it.name == c } },
-                        time = r.date?.let { runCatching { OffsetDateTime.parse(it).toLocalDateTime() }.getOrNull() },
+                        category = repo.categoryRuleFor(Privacy.cleanMerchant(r.merchant.orEmpty()))
+                            ?: r.category?.let { c -> Category.entries.firstOrNull { it.name == c } },
+                        time = r.date?.let(AiDates::receiptTime),
                     )
                 )
                 events.send(AddEvent.OpenQuickAdd)
             } catch (e: AiException) {
+                ImportSession.failedFile = name
+                ImportSession.failedKind = ImportSession.Kind.Screenshot
+                events.send(AddEvent.OpenFailed)
+            } catch (e: IOException) {
+                ImportSession.failedFile = name
+                ImportSession.failedKind = ImportSession.Kind.Screenshot
+                events.send(AddEvent.OpenFailed)
+            } catch (e: SecurityException) {
                 ImportSession.failedFile = name
                 ImportSession.failedKind = ImportSession.Kind.Screenshot
                 events.send(AddEvent.OpenFailed)

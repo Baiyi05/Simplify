@@ -51,6 +51,7 @@ import java.time.LocalDateTime
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DataTest {
+    private val dispatcher = UnconfinedTestDispatcher()
     @get:Rule val folder = TemporaryFolder()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -74,7 +75,7 @@ class DataTest {
     }
 
     @Before fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(dispatcher)
         startApp()
     }
 
@@ -94,6 +95,131 @@ class DataTest {
     private fun amount(s: SummaryUiState) = (s as? SummaryUiState.Content)?.amount
 
     private val kopi = Payment(0, "Kopi Tiam Ah Seng", 1_000, Category.Food, LocalDateTime.of(2026, 11, 20, 9, 0), "", PaymentSource.Manual)
+
+    @Test fun savedSignalOccursAfterTheDatabaseWrite_andDoubleTapSavesOnce() = runBlocking<Unit> {
+        SessionStore.startDemo()
+        val vm = QuickAddViewModel(ai = FakeAiApi(delayMs = 0))
+        vm.onAmount("12.50")
+        vm.onMerchant("Confirmed Cafe")
+        vm.save(); vm.save()
+        withTimeout(5000) { vm.done.flow.first() }
+        repo.payments.await("one confirmed save") { p -> p.count { it.merchant == "Confirmed Cafe" } == 1 }
+        assertEquals(false, vm.state.value.saving)
+        assertEquals(false, vm.state.value.saveFailed)
+    }
+
+    @Test fun closedAccountCannotProduceAFakeSavedSignal() = runBlocking<Unit> {
+        SessionStore.startDemo()
+        val vm = QuickAddViewModel(ai = FakeAiApi(delayMs = 0))
+        vm.onAmount("12.50")
+        val closedRepo = repo
+        SessionStore.signOut()
+        vm.save()
+        vm.state.await("save failure") { it.saveFailed }
+        assertEquals(false, vm.state.value.saving)
+        assertEquals(null, kotlinx.coroutines.withTimeoutOrNull(100) { vm.done.flow.first() })
+        try {
+            withTimeout(1000) { closedRepo.addConfirmed(kopi) }
+            throw AssertionError("Closed account accepted a payment")
+        } catch (_: IllegalStateException) { }
+    }
+
+    @Test fun insightsNotesRefreshWhenLastWeekTransactionsChange() = runBlocking<Unit> {
+        SessionStore.startDemo()
+        val ai = object : com.simplify.app.data.ai.AiApi by FakeAiApi(delayMs = 0) {
+            override suspend fun insights(request: com.simplify.app.data.ai.InsightsRequest) =
+                com.simplify.app.data.ai.InsightsResponse(listOf(com.simplify.app.data.ai.InsightNoteDto("Food", "count=${request.transactions.size}")))
+        }
+        val vm = InsightsViewModel(ai = ai)
+        val before = vm.state.await("initial AI notes") { it.notes != null }.notes!!.single().text
+        repo.add(kopi)
+        vm.state.await("updated AI notes") { it.notes != null && it.notes!!.single().text != before }
+    }
+
+    @Test fun invalidBudgetInputKeepsThePreviouslySavedBudget() = runBlocking<Unit> {
+        SessionStore.startDemo()
+        val vm = BudgetViewModel()
+        vm.typeMonthly("12.50")
+        vm.state.await("invalid monthly amount") { it.errors.monthly }
+        repo.flush()
+        assertEquals(120_000L, repo.budgets.value.forMonth(DemoSeed.NOVEMBER).monthlySen)
+        vm.typeLimit(Category.Food, "-50")
+        vm.state.await("invalid category limit") { Category.Food in it.errors.categories }
+        assertEquals(40_000L, repo.budgets.value.forMonth(DemoSeed.NOVEMBER).limit(Category.Food))
+    }
+
+    @Test fun simulatedCaptureAndWidgetsAreNeverShownAsRealAccountFeatures() {
+        SessionStore.startDemo()
+        assertEquals(46, com.simplify.app.data.fake.FakeLogStatus.CAUGHT)
+        SessionStore.signedIn("Audit account")
+        assertEquals(false, com.simplify.app.data.fake.FakeLogStatus.autoLogOn.value)
+        assertEquals(0, com.simplify.app.data.fake.FakeLogStatus.CAUGHT)
+        assertEquals(false, com.simplify.app.data.fake.FakeLogStatus.WIDGET_ADDED)
+    }
+
+    @Test fun repeatedBudgetIncrementsAreAtomic_andUndoDoesNotEraseALaterTypedBudget() = runBlocking<Unit> {
+        SessionStore.startDemo()
+        val vm = BudgetViewModel()
+        vm.step(Category.Food, 5_000)
+        vm.step(Category.Food, 5_000)
+        vm.state.await("both increments saved") { it.budget.limit(Category.Food) == 50_000L }
+        val oldToast = vm.toast.await("confirmed budget toast") { it?.limitSen == 50_000L }!!
+        vm.typeMonthly("1500")
+        vm.state.await("typed monthly budget") { it.budget.monthlySen == 150_000L }
+        vm.undo(oldToast)
+        repo.flush()
+        assertEquals(150_000L, repo.budgets.value.forMonth(DemoSeed.NOVEMBER).monthlySen)
+        assertEquals(50_000L, repo.budgets.value.forMonth(DemoSeed.NOVEMBER).limit(Category.Food))
+    }
+
+    @Test fun failedCsvExportDoesNotReportSuccess_andCanBeRetried() = runBlocking<Unit> {
+        SessionStore.startDemo()
+        val vm = com.simplify.app.ui.screens.settings.SettingsViewModel(ApplicationProvider.getApplicationContext())
+        val directory = folder.root.resolve("not-a-file").apply { mkdirs() }
+        vm.export(android.net.Uri.fromFile(directory))
+        vm.exportFailed.await("export failure") { it }
+        assertEquals(null, vm.exported.value)
+        val target = folder.root.resolve("payments.csv")
+        vm.export(android.net.Uri.fromFile(target))
+        vm.exported.await("export retry success") { it == repo.payments.value.size }
+        assertEquals(false, vm.exportFailed.value)
+        assertTrue(target.readText().startsWith("date,merchant,amount_rm"))
+    }
+
+    @Test fun paymentEditAndRememberedRuleCommitAndUndoTogether() = runBlocking<Unit> {
+        SessionStore.startDemo()
+        val payment = repo.payments.value.first { it.merchant == "Shopee" }
+        val originalCategories = repo.payments.value.filter { it.merchant == "Shopee" }.associate { it.id to it.category }
+        val undo = repo.updateConfirmed(payment.copy(category = Category.Other, note = "updated"), rememberRule = true, moveEarlier = true)
+        repo.payments.await("all merchant payments moved") { p -> p.filter { it.merchant == "Shopee" }.all { it.category == Category.Other } }
+        undo()
+        repo.flush()
+        repo.payments.await("edit and rule undone") { p -> p.filter { it.merchant == "Shopee" }.all { it.category == originalCategories[it.id] } }
+        assertEquals(payment.note, repo.payments.value.first { it.id == payment.id }.note)
+    }
+
+    @Test fun aNewSentenceCannotSaveStaleAiFieldsAfterAnError() {
+        SessionStore.startDemo()
+        var calls = 0
+        val api = object : com.simplify.app.data.ai.AiApi by FakeAiApi(0) {
+            override suspend fun quickAdd(request: com.simplify.app.data.ai.QuickAddRequest): com.simplify.app.data.ai.QuickAddResponse {
+                if (calls++ > 0) throw com.simplify.app.data.ai.AiException("offline")
+                return com.simplify.app.data.ai.QuickAddResponse(12.5, "Cafe", "2026-11-24T12:00:00+08:00", "Food", "Lunch", emptyList())
+            }
+        }
+        val vm = QuickAddViewModel(api)
+        vm.onText("lunch 12.50")
+        dispatcher.scheduler.advanceTimeBy(601)
+        dispatcher.scheduler.runCurrent()
+        assertEquals("12.50", vm.state.value.amount)
+        vm.onText("a different expense")
+        assertEquals(false, vm.state.value.canSave)
+        assertEquals("", vm.state.value.amount)
+        dispatcher.scheduler.advanceTimeBy(601)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(true, vm.state.value.readFailed)
+        assertEquals(false, vm.state.value.canSave)
+    }
 
     @Test fun demoAccount_isSeededOnFirstUse() = runBlocking<Unit> {
         SessionStore.startDemo()

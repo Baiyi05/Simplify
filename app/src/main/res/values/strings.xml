@@ -144,11 +144,11 @@
     </plurals>
     <string name="detail_yes_always">Yes, always</string>
     <string name="detail_just_once">Just this once</string>
-    <string name="detail_rule_saved">Rule saved</string>
-    <string name="detail_rule_saved_text">Future %1$s payments go to %2$s.</string>
+    <string name="detail_rule_saved">Rule selected</string>
+    <string name="detail_rule_saved_text">After saving, future %1$s payments will go to %2$s.</string>
     <plurals name="detail_rule_moved">
-        <item quantity="one">%1$d earlier one moved too.</item>
-        <item quantity="other">%1$d earlier ones moved too.</item>
+        <item quantity="one">%1$d earlier payment will move when you save.</item>
+        <item quantity="other">%1$d earlier payments will move when you save.</item>
     </plurals>
     <string name="detail_danger">Danger</string>
     <string name="detail_delete">Delete this payment</string>
@@ -402,4 +402,14 @@
     <string name="welcome_signing_in">Signing in…</string>
     <string name="welcome_demo">Try the demo account</string>
     <string name="welcome_sign_in_failed">Couldn’t sign in. Try again, or try the demo account.</string>
+    <string name="budget_invalid_amount">Enter a whole ringgit amount from 0 to 9,999,999.</string>
+    <string name="settings_export_failed">Couldn’t save the CSV. Choose another location and try again.</string>
+    <string name="payment_save_failed">Couldn’t save the payment. Please try again.</string>
+    <string name="import_save_failed">Couldn’t save these payments. Please try again.</string>
+    <string name="automatic_features_unavailable">Automatic notification capture and home-screen widgets are not available yet. You can import a statement, scan a receipt or add payments manually.</string>
+    <string name="welcome_google_unavailable">Google sign-in is not available yet. You can explore the app with the demo account.</string>
+    <string name="settings_local_profile">Local profile · Google sign-in is not connected</string>
+    <string name="budget_save_failed">Couldn’t save this budget. Please try again.</string>
+    <string name="budget_notification_not_ready">Notifications are not sent yet. These preferences are saved for future support.</string>
+    <string name="delete_data_failed">Couldn’t delete your data. Please try again.</string>
 </resources>

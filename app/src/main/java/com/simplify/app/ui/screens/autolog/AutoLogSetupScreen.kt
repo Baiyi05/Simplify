@@ -3,6 +3,10 @@ package com.simplify.app.ui.screens.autolog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
+import com.simplify.app.data.session.SessionStore
+import com.simplify.app.data.session.SessionMode
+import com.simplify.app.ui.components.WarningCallout
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -60,6 +64,13 @@ class AutoLogSetupViewModel : ViewModel() {
 
 @Composable
 fun AutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: AutoLogSetupViewModel = viewModel()) {
+    val session by SessionStore.session.collectAsStateWithLifecycle()
+    if (session.mode != SessionMode.Demo) {
+        ScreenScaffold(topBar = { ScreenHeader(stringResource(R.string.setup_title), onBack = onBack) }) {
+            WarningCallout(AnnotatedString(stringResource(R.string.automatic_features_unavailable)))
+        }
+        return
+    }
     val step by viewModel.step.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val c = SimplifyTheme.colors
