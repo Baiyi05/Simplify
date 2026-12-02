@@ -21,18 +21,42 @@ data class Session(val mode: SessionMode, val name: String = "")
  * the demo account has the 46 sample payments; a new Google account starts empty
  * (first-run Summary). Step 4 moves the data into Room.
  */
+/** Where the session is kept. SharedPreferences in the app, in memory in tests. */
+interface SessionStorage {
+    fun read(): Session
+    fun write(s: Session)
+}
+
+private class PrefsSessionStorage(private val prefs: SharedPreferences) : SessionStorage {
+    override fun read() = Session(
+        runCatching { SessionMode.valueOf(prefs.getString(KEY_MODE, null)!!) }.getOrDefault(SessionMode.None),
+        prefs.getString(KEY_NAME, "").orEmpty(),
+    )
+
+    override fun write(s: Session) = prefs.edit { putString(KEY_MODE, s.mode.name); putString(KEY_NAME, s.name) }
+
+    private companion object {
+        const val KEY_MODE = "mode"
+        const val KEY_NAME = "name"
+    }
+}
+
 object SessionStore {
-    private lateinit var prefs: SharedPreferences
+    private var storage: SessionStorage? = null
     private val _session = MutableStateFlow(Session(SessionMode.None))
     val session: StateFlow<Session> = _session.asStateFlow()
 
     /** Call once at start-up. */
     fun init(context: Context) {
-        if (::prefs.isInitialized) return
-        prefs = context.applicationContext.getSharedPreferences("session", Context.MODE_PRIVATE)
-        val mode = runCatching { SessionMode.valueOf(prefs.getString(KEY_MODE, null)!!) }.getOrDefault(SessionMode.None)
-        _session.value = Session(mode, prefs.getString(KEY_NAME, "").orEmpty())
-        if (mode == SessionMode.Google) startEmpty() // in-memory data starts as the demo's
+        if (storage != null) return
+        start(PrefsSessionStorage(context.applicationContext.getSharedPreferences("session", Context.MODE_PRIVATE)))
+    }
+
+    /** Tests: start over with [s] (e.g. in memory). */
+    fun start(s: SessionStorage) {
+        storage = s
+        _session.value = s.read()
+        if (_session.value.mode == SessionMode.Google) startEmpty() // in-memory data starts as the demo's
     }
 
     fun signedIn(name: String) {
@@ -60,10 +84,7 @@ object SessionStore {
     }
 
     private fun save(s: Session) {
-        prefs.edit { putString(KEY_MODE, s.mode.name); putString(KEY_NAME, s.name) }
+        storage?.write(s)
         _session.value = s
     }
-
-    private const val KEY_MODE = "mode"
-    private const val KEY_NAME = "name"
 }

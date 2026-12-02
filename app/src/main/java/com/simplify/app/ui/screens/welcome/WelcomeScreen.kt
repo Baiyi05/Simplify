@@ -35,7 +35,11 @@ import com.simplify.app.ui.components.ScreenScaffold
 import com.simplify.app.ui.components.SecondaryButton
 import com.simplify.app.ui.components.WarningCallout
 import com.simplify.app.ui.theme.SimplifyTheme
+import com.simplify.app.data.session.SessionMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,29 +47,59 @@ import kotlinx.coroutines.launch
 
 data class WelcomeUiState(val signingIn: Boolean = false, val failed: Boolean = false)
 
-class WelcomeViewModel(private val auth: AuthService = AuthProvider.auth) : ViewModel() {
+/**
+ * Welcome lives outside the tab graph, so this ViewModel outlives a sign-in. It must
+ * never stay in "Signing in…": success, failure, timeout and leaving all end it, and
+ * Welcome is fresh again whenever someone is signed in (so after Sign out too).
+ */
+class WelcomeViewModel(
+    private val auth: AuthService = AuthProvider.auth,
+    private val timeoutMs: Long = SIGN_IN_TIMEOUT_MS,
+) : ViewModel() {
     private val _state = MutableStateFlow(WelcomeUiState())
     val state: StateFlow<WelcomeUiState> = _state.asStateFlow()
+    private var signIn: Job? = null
 
-    /** Google sign-in; on success the app shows the new account's first-run Summary. */
-    fun continueWithGoogle() {
-        if (_state.value.signingIn) return
-        _state.value = WelcomeUiState(signingIn = true)
+    init {
         viewModelScope.launch {
-            try {
-                SessionStore.signedIn(auth.signInWithGoogle().name)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.value = WelcomeUiState(failed = true)
-            }
+            SessionStore.session.collect { if (it.mode != SessionMode.None) reset() }
         }
     }
 
-    /** No sign-in: the 46 sample payments. */
+    /** Google sign-in; on success the app shows the new account's first-run Summary. */
+    fun continueWithGoogle() {
+        if (signIn?.isActive == true) return
+        _state.value = WelcomeUiState(signingIn = true)
+        signIn = viewModelScope.launch {
+            val user = try {
+                withTimeout(timeoutMs) { auth.signInWithGoogle() }
+            } catch (e: TimeoutCancellationException) {
+                null
+            } catch (e: CancellationException) {
+                _state.value = WelcomeUiState()
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (user == null) _state.value = WelcomeUiState(failed = true)
+            else SessionStore.signedIn(user.name) // resets this screen via init's collector
+        }
+    }
+
+    /** No sign-in: the 46 sample payments. Also cancels a Google sign-in still running. */
     fun tryDemo() {
-        if (_state.value.signingIn) return
+        signIn?.cancel()
         SessionStore.startDemo()
+    }
+
+    private fun reset() {
+        signIn?.cancel()
+        signIn = null
+        _state.value = WelcomeUiState()
+    }
+
+    companion object {
+        const val SIGN_IN_TIMEOUT_MS = 30_000L
     }
 }
 
