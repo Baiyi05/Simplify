@@ -96,7 +96,10 @@ object FakeSummaryData {
     fun summary(scenario: DemoScenario, month: YearMonth, budget: Budget): MonthSummary? =
         summary(scenario, month)?.let { s ->
             if (scenario != DemoScenario.OnTrack || month != currentMonth) s
-            else s.copy(budgetSen = budget.monthlySen, categories = s.categories.map { it.copy(limitSen = budget.limits.getValue(it.category)) })
+            else s.copy(
+                budgetSen = budget.monthlySen ?: s.budgetSen,
+                categories = s.categories.map { it.copy(limitSen = budget.limit(it.category) ?: it.limitSen) },
+            )
         }
 
     fun summary(scenario: DemoScenario, month: YearMonth): MonthSummary? = when {

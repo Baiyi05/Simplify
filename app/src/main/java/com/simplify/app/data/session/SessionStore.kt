@@ -44,7 +44,7 @@ object SessionStore {
     fun startDemo() {
         save(Session(SessionMode.Demo))
         FakePaymentRepository.resetDemo()
-        FakeBudgetStore.reset()
+        FakeBudgetStore.resetDemo()
         DemoScenarioStore.set(DemoScenario.OnTrack)
     }
 
@@ -55,7 +55,7 @@ object SessionStore {
 
     private fun startEmpty() {
         FakePaymentRepository.clearAll()
-        FakeBudgetStore.reset()
+        FakeBudgetStore.clear()
         DemoScenarioStore.set(DemoScenario.FirstRun)
     }
 

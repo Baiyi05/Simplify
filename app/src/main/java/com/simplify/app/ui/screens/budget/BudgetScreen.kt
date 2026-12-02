@@ -86,9 +86,10 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
         },
     ) {
         SimplifyTextField(
-            (b.monthlySen / 100).toString(), viewModel::typeMonthly,
+            b.monthlySen?.let { (it / 100).toString() }.orEmpty(), viewModel::typeMonthly,
             Modifier.padding(top = 12.dp),
             label = stringResource(R.string.budget_monthly),
+            placeholder = stringResource(R.string.budget_monthly_hint),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
 
@@ -100,11 +101,12 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
         ) {
             val diff = b.unassignedSen
             when {
+                diff == null -> Text(stringResource(R.string.budget_not_set_hint), style = t.bodySmall, color = c.textSecondary, modifier = Modifier.weight(1f))
                 diff > 0 -> {
                     OneLineText(stringResource(R.string.budget_unassigned, Money.formatShort(diff)), t.amount.copy(fontWeight = t.amountStrong.fontWeight), c.text, Modifier.weight(1f))
                     ChipButton(stringResource(R.string.budget_add_to_other), viewModel::addToOther)
                 }
-                diff == 0L -> Tag(stringResource(R.string.budget_all_assigned, Money.formatShort(b.monthlySen)), style = TagStyle.Positive, large = true)
+                diff == 0L -> Tag(stringResource(R.string.budget_all_assigned, Money.formatShort(b.monthlySen ?: 0L)), style = TagStyle.Positive, large = true)
                 else -> Tag(stringResource(R.string.budget_over_monthly, Money.formatShort(-diff)), style = TagStyle.Warning, large = true)
             }
         }
@@ -116,8 +118,8 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
                 open = s.open == row.category,
                 onToggle = { viewModel.toggle(row.category) },
                 onType = { viewModel.typeLimit(row.category, it) },
-                onMinus = { viewModel.setLimit(row.category, row.limitSen - 5_000) },
-                onPlus = { viewModel.setLimit(row.category, row.limitSen + 5_000) },
+                onMinus = { viewModel.step(row.category, -5_000) },
+                onPlus = { viewModel.step(row.category, 5_000) },
             )
             if (i < s.rows.lastIndex) DashedDivider()
         }
@@ -143,8 +145,8 @@ private fun CategoryLimitRow(
     val t = SimplifyTheme.type
     val turn by animateFloatAsState(if (open) 90f else 0f, SimplifyTheme.motion.standard(), label = "chev")
     val name = stringResource(row.category.labelRes)
-    val flag = when (row.status.level) {
-        BudgetLevel.OnTrack -> null
+    val flag = when (row.status?.level) {
+        null, BudgetLevel.OnTrack -> null
         BudgetLevel.NearLimit -> stringResource(R.string.budget_pct_used, row.status.percent) to TagStyle.Outline
         BudgetLevel.LimitReached -> stringResource(R.string.budget_limit_reached) to TagStyle.Warning
         BudgetLevel.Over -> stringResource(R.string.budget_over) to TagStyle.Warning
@@ -162,13 +164,14 @@ private fun CategoryLimitRow(
                 CategoryTile(row.category, size = TileSize.Medium)
                 OneLineText(name, t.bodyStrong, c.text, Modifier.weight(1f))
                 if (flag != null) Tag(flag.first, style = flag.second)
-                Text(
+                if (row.limitSen == null) Tag(stringResource(R.string.budget_no_limit), style = TagStyle.Muted)
+                else Text(
                     stringResource(R.string.budget_spent_of, Money.wholeRm(row.spentSen), Money.wholeRm(row.limitSen)),
                     style = t.amount, color = c.text,
                 )
                 Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp).rotate(turn), tint = c.text)
             }
-            BudgetBar(row.status, Modifier.padding(top = 8.dp))
+            row.status?.let { BudgetBar(it, Modifier.padding(top = 8.dp)) }
         }
         if (open) {
             Row(
@@ -177,13 +180,14 @@ private fun CategoryLimitRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SimplifyTextField(
-                    (row.limitSen / 100).toString(), onType, Modifier.weight(1f),
+                    row.limitSen?.let { (it / 100).toString() }.orEmpty(), onType, Modifier.weight(1f),
                     label = stringResource(R.string.budget_limit), emphasis = true,
+                    placeholder = stringResource(R.string.budget_limit_hint),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 val minusCd = stringResource(R.string.budget_minus_cd)
                 val plusCd = stringResource(R.string.budget_plus_cd)
-                ChipButton(stringResource(R.string.budget_minus), onMinus, Modifier.semantics { contentDescription = minusCd })
+                ChipButton(stringResource(R.string.budget_minus), onMinus, Modifier.semantics { contentDescription = minusCd }, enabled = row.limitSen != null)
                 ChipButton(stringResource(R.string.budget_plus), onPlus, Modifier.semantics { contentDescription = plusCd })
             }
         }

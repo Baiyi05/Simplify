@@ -65,6 +65,7 @@
     <string name="summary_over_rest">, with %1$d days left.</string>
     <string name="summary_budget_label">Budget</string>
     <string name="summary_not_set">Not set</string>
+    <string name="summary_edit_budget">Edit budget</string>
     <string name="summary_set_budget">Set budget</string>
     <string name="summary_nothing_yet">Nothing here yet.</string>
     <string name="summary_turn_on_autolog">Turn on auto-log</string>
@@ -315,6 +316,10 @@
     <string name="budget_monthly">Monthly budget (RM)</string>
     <string name="budget_unassigned">RM %1$s NOT ASSIGNED YET</string>
     <string name="budget_add_to_other">Add to Other</string>
+    <string name="budget_monthly_hint">e.g. 1200</string>
+    <string name="budget_not_set_hint">No budget yet. Enter how much you want to spend each month.</string>
+    <string name="budget_no_limit">Not set</string>
+    <string name="budget_limit_hint">No limit</string>
     <string name="budget_all_assigned">All RM %1$s assigned</string>
     <string name="budget_over_monthly">RM %1$s over your monthly budget</string>
     <string name="budget_by_category">By category</string>

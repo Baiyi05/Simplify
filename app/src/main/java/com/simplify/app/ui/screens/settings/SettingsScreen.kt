@@ -36,6 +36,7 @@ import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.auth.AuthProvider
 import com.simplify.app.data.demo.DemoScenario
 import com.simplify.app.data.demo.DemoScenarioStore
+import com.simplify.app.data.fake.FakeBudgetStore
 import com.simplify.app.data.fake.FakeLogStatus
 import com.simplify.app.data.fake.FakePaymentRepository
 import com.simplify.app.data.session.SessionMode
@@ -73,7 +74,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _exported = MutableStateFlow<Int?>(null)
     val exported: StateFlow<Int?> = _exported.asStateFlow()
 
-    fun showScenario(scenario: DemoScenario) = DemoScenarioStore.set(scenario)
+    /** "First run" shows a new account (no budget); the other states use the demo's budget. */
+    fun showScenario(scenario: DemoScenario) {
+        if (scenario == DemoScenario.FirstRun) FakeBudgetStore.clear()
+        else if (!FakeBudgetStore.budget.value.isSet) FakeBudgetStore.resetDemo()
+        DemoScenarioStore.set(scenario)
+    }
     fun setAutoLog(on: Boolean) = FakeLogStatus.setAutoLog(on)
 
     /** Demo: make every Simplify AI call fail, to show the error screens. */

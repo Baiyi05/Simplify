@@ -224,7 +224,8 @@ private fun FirstRun(state: SummaryUiState.FirstRun, actions: SummaryActions, on
         amount = "0.00",
         budgetLabel = stringResource(R.string.summary_budget_label),
         notSetLabel = stringResource(R.string.summary_not_set),
-        setBudgetLabel = stringResource(R.string.summary_set_budget),
+        budgetValue = state.budget,
+        setBudgetLabel = stringResource(if (state.budget == null) R.string.summary_set_budget else R.string.summary_edit_budget),
         onSetBudget = actions.openBudget,
     )
     CheckerPanel(Modifier.padding(top = SimplifyTheme.spacing.xxxl, bottom = SimplifyTheme.spacing.xxxl)) {

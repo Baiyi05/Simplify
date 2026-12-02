@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.time.YearMonth
 
-data class CategoryBudgetRow(val category: Category, val spentSen: Long, val limitSen: Long, val status: BudgetStatus)
+/** [limitSen] and [status] are null while the limit is not set. */
+data class CategoryBudgetRow(val category: Category, val spentSen: Long, val limitSen: Long?, val status: BudgetStatus?)
 
 data class BudgetUiState(
     val budget: Budget,
@@ -35,24 +36,28 @@ object BudgetMath {
         val spent = payments.filter { YearMonth.from(it.time) == month }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountSen } }
         return listOf(Category.Food, Category.Transport, Category.Shopping, Category.Toll, Category.Bills, Category.Other).map { c ->
             val s = spent[c] ?: 0L
-            val l = budget.limits.getValue(c)
-            CategoryBudgetRow(c, s, l, budgetStatus(s, l))
+            val l = budget.limit(c)
+            CategoryBudgetRow(c, s, l, l?.let { budgetStatus(s, it) })
         }
     }
 
     /** "Add to Other": put whatever isn't assigned yet on Other. */
-    fun otherAfterAdding(budget: Budget): Long = budget.limits.getValue(Category.Other) + budget.unassignedSen.coerceAtLeast(0)
+    fun otherAfterAdding(budget: Budget): Long = (budget.limit(Category.Other) ?: 0L) + (budget.unassignedSen ?: 0L).coerceAtLeast(0)
+
+    /** Field text to sen; empty = not set. Whole ringgit, as in the design. */
+    fun parseRm(text: String): Long? = text.filter(Char::isDigit).take(7).toLongOrNull()?.times(100)
 }
 
 class BudgetViewModel : ViewModel() {
-    private val open = MutableStateFlow<Category?>(Category.Food) // design: Food starts open
+    // Design: Food starts open. A new account (no budget) starts with every row closed.
+    private val open = MutableStateFlow(if (FakeBudgetStore.budget.value.isSet) Category.Food else null)
 
     val state: StateFlow<BudgetUiState> =
         combine(FakeBudgetStore.budget, FakePaymentRepository.payments, open) { b, p, o ->
             BudgetUiState(b, BudgetMath.rows(b, p, FakeSummaryData.currentMonth), o)
         }.stateIn(
             viewModelScope, SharingStarted.WhileSubscribed(5_000),
-            BudgetUiState(FakeBudgetStore.budget.value, BudgetMath.rows(FakeBudgetStore.budget.value, FakePaymentRepository.payments.value, FakeSummaryData.currentMonth), Category.Food),
+            BudgetUiState(FakeBudgetStore.budget.value, BudgetMath.rows(FakeBudgetStore.budget.value, FakePaymentRepository.payments.value, FakeSummaryData.currentMonth), open.value),
         )
 
     private val _toast = MutableStateFlow<BudgetToast?>(null)
@@ -62,22 +67,24 @@ class BudgetViewModel : ViewModel() {
     fun toggle(c: Category) { open.value = if (open.value == c) null else c }
 
     /** −50 / +50 / Add to Other: saved straight away, with a toast and Undo. */
-    fun setLimit(c: Category, sen: Long) {
+    /** -50 / +50. From "not set", +50 sets RM 50 and -50 does nothing. */
+    fun step(c: Category, deltaSen: Long) {
+        val now = state.value.budget.limit(c)
+        if (now == null && deltaSen < 0) return
+        setLimit(c, (now ?: 0L) + deltaSen)
+    }
+
+    private fun setLimit(c: Category, sen: Long) {
         val v = sen.coerceAtLeast(0)
         val undo = FakeBudgetStore.setLimit(c, v)
         _toast.value = BudgetToast(nextToast++, c, v, undo)
     }
 
     /** Typing in a limit field: saved quietly (no toast for every keystroke). */
-    fun typeLimit(c: Category, text: String) {
-        val digits = text.filter(Char::isDigit)
-        FakeBudgetStore.setLimit(c, (digits.toLongOrNull() ?: 0L).coerceAtMost(9_999_999) * 100)
-    }
+    fun typeLimit(c: Category, text: String) { FakeBudgetStore.setLimit(c, BudgetMath.parseRm(text)) }
 
-    fun typeMonthly(text: String) {
-        val digits = text.filter(Char::isDigit)
-        FakeBudgetStore.setMonthly((digits.toLongOrNull() ?: 0L).coerceAtMost(9_999_999) * 100)
-    }
+    /** Saving a monthly amount sets the budget (Summary stops saying NOT SET). */
+    fun typeMonthly(text: String) = FakeBudgetStore.setMonthly(BudgetMath.parseRm(text))
 
     fun addToOther() = setLimit(Category.Other, BudgetMath.otherAfterAdding(state.value.budget))
 

@@ -81,6 +81,8 @@ sealed interface SummaryUiState {
         override val headerMonth: String,
         override val monthTitle: String,
         override val monthName: String,
+        /** "RM 1,200" once the user has saved a budget; null = NOT SET. */
+        val budget: String? = null,
     ) : SummaryUiState
 }
 
@@ -102,12 +104,15 @@ class SummaryViewModel : ViewModel() {
 
 /** Turns month data into what the Summary shows. Pure, so it is unit-tested. */
 object SummaryStateFactory {
-    fun build(scenario: DemoScenario, month: YearMonth, budget: Budget = Budget()): SummaryUiState {
+    fun build(scenario: DemoScenario, month: YearMonth, budget: Budget = Budget.DEMO): SummaryUiState {
         val today = FakeSummaryData.today
         val current = FakeSummaryData.currentMonth
         val headerMonth = current.format(SHORT).uppercase(Locale.ENGLISH)
         val summary = FakeSummaryData.summary(scenario, month, budget)
-            ?: return SummaryUiState.FirstRun("$scenario-$month", headerMonth, current.format(LONG), current.format(NAME))
+            ?: return SummaryUiState.FirstRun(
+                "$scenario-$month", headerMonth, current.format(LONG), current.format(NAME),
+                budget = budget.monthlySen?.let { "RM " + Money.formatShort(it) },
+            )
 
         val isCurrent = month == current
         val daysLeft = if (isCurrent) ChronoUnit.DAYS.between(today, month.atEndOfMonth()).toInt() else 0
