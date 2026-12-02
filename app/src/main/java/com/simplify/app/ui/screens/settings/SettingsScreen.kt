@@ -11,7 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.simplify.app.data.ai.AiApiProvider
+import com.simplify.app.ui.components.ToggleRow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplify.app.R
 import com.simplify.app.data.demo.DemoScenario
@@ -23,7 +30,16 @@ import com.simplify.app.ui.components.SectionHeader
 import com.simplify.app.ui.theme.SimplifyTheme
 
 class SettingsViewModel : ViewModel() {
+    private val _aiOffline = MutableStateFlow(AiApiProvider.fake.alwaysFail)
+    val aiOffline: StateFlow<Boolean> = _aiOffline.asStateFlow()
+
     fun showScenario(scenario: DemoScenario) = DemoScenarioStore.set(scenario)
+
+    /** Demo: make every Simplify AI call fail, to show the error screens. */
+    fun setAiOffline(offline: Boolean) {
+        AiApiProvider.fake.alwaysFail = offline
+        _aiOffline.value = offline
+    }
 }
 
 /**
@@ -71,6 +87,12 @@ fun SettingsRoute(
                 }
             }
         }
+        val aiOffline by viewModel.aiOffline.collectAsStateWithLifecycle()
+        ToggleRow(
+            stringResource(R.string.demo_ai_offline), aiOffline, viewModel::setAiOffline,
+            Modifier.padding(top = 12.dp),
+            supporting = stringResource(R.string.demo_ai_offline_hint),
+        )
         Text(
             stringResource(R.string.settings_version),
             style = t.meta, color = c.textSecondary, textAlign = TextAlign.Center,

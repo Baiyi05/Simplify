@@ -3,7 +3,7 @@ package com.simplify.app.data.model
 import java.time.LocalDateTime
 
 /** Where a payment came from (shown on Payment detail). */
-enum class PaymentSource { AutoLog, Statement, Manual }
+enum class PaymentSource { AutoLog, Statement, Screenshot, Manual }
 
 /**
  * One payment. Only what the design says Simplify keeps: amount, merchant, time,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -45,6 +46,11 @@ fun SpendingRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
     val c = SimplifyTheme.colors
+
+    // Toasts are one-shot events: received only while this screen is on display,
+    // and dropped when it leaves, so they can't replay after switching tabs.
+    LaunchedEffect(viewModel) { viewModel.receiveToasts() }
+    DisposableEffect(viewModel) { onDispose { viewModel.onLeave() } }
 
     val a11y = LocalAccessibilityManager.current
     LaunchedEffect(toast?.id) {

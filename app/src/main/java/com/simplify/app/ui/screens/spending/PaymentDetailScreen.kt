@@ -54,11 +54,9 @@ private val ROW_WHEN = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.E
 @Composable
 fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: PaymentDetailViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val s = state
-    if (s == null) {
-        LaunchedEffect(Unit) { onBack() }
-        return
-    }
+    LaunchedEffect(viewModel) { viewModel.done.flow.collect { onDone() } }
+    // Opened for a payment that no longer exists: nothing to show (back is still available).
+    val s = state ?: return
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -67,6 +65,7 @@ fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: Paymen
         when (s.original.source) {
             PaymentSource.Statement -> R.string.detail_from_statement
             PaymentSource.AutoLog -> R.string.detail_auto
+            PaymentSource.Screenshot -> R.string.detail_screenshot
             PaymentSource.Manual -> R.string.detail_manual
         }
     )
@@ -81,7 +80,7 @@ fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: Paymen
         },
         bottomBar = {
             BottomActionBar {
-                PrimaryButton(stringResource(R.string.detail_save), { viewModel.save(); onDone() }, Modifier.weight(1f))
+                PrimaryButton(stringResource(R.string.detail_save), viewModel::save, Modifier.weight(1f))
             }
         },
     ) {
@@ -155,7 +154,7 @@ fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: Paymen
             body = stringResource(R.string.detail_delete_body),
             confirmLabel = stringResource(R.string.detail_delete_confirm),
             dismissLabel = stringResource(R.string.detail_keep),
-            onConfirm = { viewModel.delete(); viewModel.askDelete(false); onDone() },
+            onConfirm = viewModel::delete,
             onDismiss = { viewModel.askDelete(false) },
         )
     }

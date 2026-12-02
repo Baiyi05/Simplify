@@ -11,7 +11,9 @@ import com.simplify.app.data.fake.FakeSummaryData
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.data.model.PaymentSource
+import com.simplify.app.ui.screens.add.QuickAddPrefill
 import com.simplify.app.util.Money
+import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,9 +61,32 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
     private val _state = MutableStateFlow(QuickAddUiState())
     val state: StateFlow<QuickAddUiState> = _state.asStateFlow()
 
+    /** One-shot "saved, leave this screen" signal. */
+    val done = OneShotEvents<Unit>()
+    private var finished = false
+
     /** Fields the user changed by hand; the AI never overwrites these. */
     private val touched = mutableSetOf<Field>()
     private var readJob: Job? = null
+    private var source = PaymentSource.Manual
+
+    init {
+        // Opened from "Choose screenshot": start from what the AI read off the receipt.
+        QuickAddPrefill.take()?.let { p ->
+            source = PaymentSource.Screenshot
+            touched += listOf(Field.Merchant, Field.Category, Field.Time) + if (p.amountSen != null) listOf(Field.Amount) else emptyList()
+            _state.update { s ->
+                s.copy(
+                    merchant = p.merchant,
+                    amount = p.amountSen?.let { Money.format(it) } ?: "",
+                    noAmountFound = p.amountSen == null,
+                    category = p.category ?: s.category,
+                    time = p.time ?: s.time,
+                    dateChoice = p.time?.let { choiceFor(it) } ?: s.dateChoice,
+                )
+            }
+        }
+    }
 
     fun onText(text: String) {
         _state.update { it.copy(text = text) }
@@ -118,10 +143,15 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
         _state.update { it.copy(time = time, dateChoice = choiceFor(time), guessedFrom = null) }
     }
 
-    /** Saves and tells the Spending list to show "Saved RM 6.50 to Food & mamak." */
-    fun save(): Boolean {
+    /**
+     * Saves and tells the Spending list to show "Saved RM 6.50 to Food & mamak.", then
+     * sends [done] once. A second tap (double tap, or tap during the exit) does nothing.
+     */
+    fun save() {
+        if (finished) return
         val s = _state.value
-        val sen = s.amountSen ?: return false
+        val sen = s.amountSen ?: return
+        finished = true
         val undo = FakePaymentRepository.add(
             Payment(
                 id = 0,
@@ -130,11 +160,11 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
                 category = s.category,
                 time = s.time,
                 note = s.note.trim(),
-                source = PaymentSource.Manual,
+                source = source,
             )
         )
         SpendingToasts.saved(Money.format(sen), s.category, undo)
-        return true
+        done.send(Unit)
     }
 
     private fun choiceFor(t: LocalDateTime): DateChoice {

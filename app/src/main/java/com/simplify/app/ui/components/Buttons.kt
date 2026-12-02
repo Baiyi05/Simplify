@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,6 +28,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.simplify.app.R
 import com.simplify.app.ui.theme.HardShadow
 import com.simplify.app.ui.theme.SimplifyTheme
@@ -109,9 +112,13 @@ fun HardShadowButton(
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) Icon(painterResource(icon), null, Modifier.size(sz.icon), tint = content)
-        Text(
+        // One line; steps down in size rather than cutting the label off.
+        BasicText(
             if (look.uppercase && enabled) text.uppercase() else text, // disabled reads as a sentence (design)
-            style = look.text, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = look.text.copy(color = content),
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = look.text.fontSize, stepSize = 0.5.sp),
         )
     }
 }

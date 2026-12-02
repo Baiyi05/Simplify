@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import com.simplify.app.data.fake.FakePaymentRepository
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
+import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +39,10 @@ class PaymentDetailViewModel(handle: SavedStateHandle) : ViewModel() {
     /** null when the payment no longer exists (deleted elsewhere). */
     val state: StateFlow<PaymentDetailUiState?> = _state.asStateFlow()
 
+    /** One-shot "finished (saved or deleted), leave this screen" signal. */
+    val done = OneShotEvents<Unit>()
+    private var finished = false
+
     fun toggleDate() = _state.update { it?.copy(dateOpen = !it.dateOpen) }
     fun onNote(v: String) = _state.update { it?.copy(note = v) }
     fun onMoveEarlier(v: Boolean) = _state.update { it?.copy(moveEarlier = v) }
@@ -66,7 +71,9 @@ class PaymentDetailViewModel(handle: SavedStateHandle) : ViewModel() {
 
     /** Saves and asks the list for "Saved changes to Shopee." with Undo covering everything. */
     fun save() {
+        if (finished) return
         val s = _state.value ?: return
+        finished = true
         val undoEdit = FakePaymentRepository.update(s.original.copy(category = s.category, time = s.time, note = s.note.trim()))
         val undoRule = if (s.rule == RuleChoice.Always && s.category != s.original.category) {
             FakePaymentRepository.saveRule(s.original.merchant, s.category, s.moveEarlier)
@@ -74,11 +81,16 @@ class PaymentDetailViewModel(handle: SavedStateHandle) : ViewModel() {
             {}
         }
         SpendingToasts.edited(s.original.merchant) { undoRule(); undoEdit() }
+        done.send(Unit)
     }
 
     fun delete() {
+        if (finished) return
         val s = _state.value ?: return
+        finished = true
+        _state.update { it?.copy(confirmDelete = false) }
         FakePaymentRepository.delete(s.original.id)
+        done.send(Unit)
     }
 
     private fun choiceFor(t: LocalDateTime): DateChoice {

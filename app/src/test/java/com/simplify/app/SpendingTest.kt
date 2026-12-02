@@ -50,11 +50,6 @@ class FakePaymentsTest {
         )
     }
 
-    @Test fun importSampleIs11In5Categories() {
-        val batch = FakePayments.importSample()
-        assertEquals(11, batch.size)
-        assertEquals(5, batch.map { it.category }.distinct().size)
-    }
 }
 
 class QuickAddParserTest {

@@ -27,6 +27,7 @@ internal object Palette {
     val Danger = Color(0xFF9E1B1B)       // destructive actions (delete)
     val White = Color(0xFFFFFFFF)
     val Mist = Color(0xFFEDEDED)         // text/outline on the dark toast
+    val Foam = Color(0xFFF3D7AE)         // teh tarik foam (Reading illustration)
 
     // Category tiles: background / ink
     val FoodBg = Color(0xFFF6DFA0);      val FoodInk = Color(0xFF7A5200)
@@ -94,6 +95,7 @@ data class SimplifyColors(
     val receiptShadow: Color = Palette.Kopi,     // zigzag receipt card
     val receiptShadowOnGreen: Color = Palette.KopiDeep,
     val illustrationShadow: Color = Palette.TanRule,
+    val illustrationFoam: Color = Palette.Foam,     // animated pour on Reading statement
 
     // Toast (dark snackbar)
     val toast: Color = Palette.Kopi,

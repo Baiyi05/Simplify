@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reading: teh tarik pulled from cup to glass back layer: the poured stream: converted from the Simplify design. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="122dp"
+    android:viewportWidth="200"
+    android:viewportHeight="122">
+    <path
+        android:pathData="M67 53C84 66 124 44 136 84"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFC98F55"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+</vector>

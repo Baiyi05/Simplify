@@ -79,24 +79,10 @@ object FakePayments {
     )
 
     /**
-     * What "Review import" adds (batch C): 11 October payments in 5 categories,
-     * matching the design's "11 payments imported. Sorted into 5 categories."
+     * Before November: one auto-logged Grab ride on 18 Oct. The demo October statement
+     * contains the same ride, so Review import shows it as "DUPLICATE │ ALREADY AUTO-LOGGED".
      */
-    fun importSample(): List<Payment> {
-        fun o(day: Int, h: Int, m: Int, merchant: String, sen: Long, cat: Category) =
-            Payment(nextId++, merchant, sen, cat, LocalDateTime.of(2026, 10, day, h, m), "", Statement)
-        return listOf(
-            o(31, 20, 10, "Mamak Ali Corner", 720, Food),
-            o(30, 18, 40, "Grab", 1650, Transport),
-            o(29, 13, 0, "Kopitiam Lim", 1100, Food),
-            o(28, 9, 15, "PLUS Toll", 1120, Toll),
-            o(27, 21, 30, "Shopee", 2990, Shopping),
-            o(26, 19, 0, "Restoran Mamak Bistro", 1580, Food),
-            o(25, 8, 0, "LRT Reload", 2000, Transport),
-            o(24, 12, 30, "Tealive SS15", 1090, Food),
-            o(23, 14, 45, "Parking Mid Valley", 500, Toll),
-            o(22, 9, 0, "TNB", 8640, Bills),
-            o(21, 22, 15, "Mamak Sri Ganesh", 1890, Food),
-        )
-    }
+    val earlier: List<Payment> = listOf(
+        Payment(nextId++, "Grab", 1650, Transport, LocalDateTime.of(2026, 10, 18, 18, 10), "", AutoLog),
+    )
 }

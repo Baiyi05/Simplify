@@ -51,12 +51,20 @@ class SpendingViewModel : ViewModel() {
         combine(FakePaymentRepository.payments, query, filter) { payments, q, f -> SpendingUiState(q, f, items(payments, q, f)) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SpendingUiState(items = items(FakePaymentRepository.payments.value, "", SpendingFilter.All)))
 
-    val toast = SpendingToasts.current
+    private val slot = ToastSlot()
+    val toast: StateFlow<SpendingToast?> = slot.visible
 
     fun setQuery(q: String) { query.value = q }
     fun setFilter(f: SpendingFilter) { filter.value = f }
-    fun undo(t: SpendingToast) { t.undo(); SpendingToasts.dismiss(t.id) }
-    fun dismiss(t: SpendingToast) = SpendingToasts.dismiss(t.id)
+
+    /** Call while the screen is shown: takes each pending toast off the queue, once. */
+    suspend fun receiveToasts() = SpendingToasts.events.flow.collect { slot.show(it) }
+
+    fun undo(t: SpendingToast) = slot.undo(t.id)
+    fun dismiss(t: SpendingToast) = slot.dismiss(t.id)
+
+    /** The screen went away (tab switch, opened a payment): its toast goes with it. */
+    fun onLeave() = slot.leave()
 
     companion object {
         private val DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)

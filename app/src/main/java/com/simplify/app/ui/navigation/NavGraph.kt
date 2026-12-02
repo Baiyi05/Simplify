@@ -14,7 +14,13 @@ import androidx.navigation.compose.rememberNavController
 import com.simplify.app.R
 import com.simplify.app.ui.components.BottomNavBar
 import com.simplify.app.ui.components.BottomNavItem
-import com.simplify.app.ui.screens.placeholder.AddPlaceholder
+import com.simplify.app.ui.screens.add.AddActions
+import com.simplify.app.ui.screens.add.AddRequests
+import com.simplify.app.ui.screens.add.AddRoute
+import com.simplify.app.ui.screens.add.ImportFailedRoute
+import com.simplify.app.ui.screens.add.ImportReadingRoute
+import com.simplify.app.ui.screens.add.ImportReviewRoute
+import com.simplify.app.ui.screens.autolog.AutoLogSetupRoute
 import com.simplify.app.ui.screens.placeholder.ComingSoonScreen
 import com.simplify.app.ui.screens.spending.PaymentDetailRoute
 import com.simplify.app.ui.screens.spending.PaymentDetailViewModel
@@ -39,6 +45,9 @@ private object Routes {
     const val PAYMENT = "payment/{id}"
     fun payment(id: Long) = "payment/$id"
     const val SETTINGS = "settings"
+    const val IMPORT_READING = "import/reading"
+    const val IMPORT_REVIEW = "import/review"
+    const val IMPORT_FAILED = "import/failed"
     const val LAST_WEEK = "last-week"
     const val AUTOLOG_SETUP = "autolog-setup"
 }
@@ -50,9 +59,18 @@ fun NavController.openTab(tab: Tab) = navigate(tab.route) {
     restoreState = true
 }
 
+/**
+ * End a flow and show [tab]'s first screen. Unlike [openTab], the finished flow is dropped,
+ * not saved with its tab, so coming back to the tab never reopens a finished screen.
+ */
+private fun NavController.finishTo(tab: Tab) {
+    popBackStack(graph.findStartDestination().id, inclusive = false)
+    if (tab != Tab.Summary) navigate(tab.route) { launchSingleTop = true }
+}
+
 /** After saving: show Spending (where the toast appears), not whatever screen opened the form. */
 private fun NavController.backToSpending() {
-    if (!popBackStack(Tab.Spending.route, inclusive = false)) openTab(Tab.Spending)
+    if (!popBackStack(Tab.Spending.route, inclusive = false)) finishTo(Tab.Spending)
 }
 
 @Composable
@@ -94,9 +112,36 @@ fun SimplifyNavGraph() {
             PaymentDetailRoute(onBack = { nav.popBackStack() }, onDone = { nav.backToSpending() })
         }
         composable(Tab.Add.route) {
-            AddPlaceholder(
-                onPreviewImport = { nav.openTab(Tab.Spending) },
+            AddRoute(
+                actions = AddActions(
+                    openReading = { nav.navigate(Routes.IMPORT_READING) },
+                    openQuickAdd = { nav.navigate(Routes.QUICK_ADD) },
+                    openFailed = { nav.navigate(Routes.IMPORT_FAILED) },
+                    openSettings = { nav.navigate(Routes.SETTINGS) },
+                ),
                 bottomBar = { bar(Tab.Add) },
+            )
+        }
+        composable(Routes.IMPORT_READING) {
+            ImportReadingRoute(
+                onReview = { nav.navigate(Routes.IMPORT_REVIEW) { popUpTo(Routes.IMPORT_READING) { inclusive = true } } },
+                onFailed = { nav.navigate(Routes.IMPORT_FAILED) { popUpTo(Routes.IMPORT_READING) { inclusive = true } } },
+                onCancel = { nav.popBackStack() },
+            )
+        }
+        composable(Routes.IMPORT_REVIEW) {
+            ImportReviewRoute(onImported = { nav.finishTo(Tab.Spending) }, onCancel = { nav.popBackStack() })
+        }
+        composable(Routes.IMPORT_FAILED) {
+            val backToAdd = { request: AddRequests.Request ->
+                if (!nav.popBackStack(Tab.Add.route, inclusive = false)) nav.finishTo(Tab.Add)
+                AddRequests.events.send(request)
+            }
+            ImportFailedRoute(
+                onBack = { nav.popBackStack() },
+                onChooseAnotherPdf = { backToAdd(AddRequests.Request.PickPdf) },
+                onTryScreenshot = { backToAdd(AddRequests.Request.PickScreenshot) },
+                onTurnOnAutoLog = { nav.navigate(Routes.AUTOLOG_SETUP) },
             )
         }
         composable(Tab.Ask.route) { ComingSoonScreen(stringResource(R.string.tab_ask), "D", { bar(Tab.Ask) }) }
@@ -113,7 +158,7 @@ fun SimplifyNavGraph() {
             ComingSoonScreen(stringResource(R.string.summary_last_week), "D", { bar(Tab.Summary) }, onBack = { nav.popBackStack() })
         }
         composable(Routes.AUTOLOG_SETUP) {
-            ComingSoonScreen(stringResource(R.string.summary_turn_on_autolog), "C", { bar(Tab.Summary) }, onBack = { nav.popBackStack() })
+            AutoLogSetupRoute(onBack = { nav.popBackStack() }, onDone = { nav.finishTo(Tab.Summary) })
         }
     }
 }

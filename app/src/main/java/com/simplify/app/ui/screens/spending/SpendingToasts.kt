@@ -1,6 +1,7 @@
 package com.simplify.app.ui.screens.spending
 
 import com.simplify.app.data.model.Category
+import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,21 +21,40 @@ sealed interface SpendingToast {
     data class Imported(override val id: Long, val count: Int, val categories: Int, override val undo: () -> Unit) : SpendingToast
 }
 
-/** Hand-off from the screen that made a change to the Spending list that shows the toast. */
+/**
+ * Hand-off from the screen that made a change to the Spending list that shows the toast.
+ * One-shot: each toast is delivered to the Spending list once ([OneShotEvents]).
+ */
 object SpendingToasts {
-    private val _current = MutableStateFlow<SpendingToast?>(null)
-    val current: StateFlow<SpendingToast?> = _current.asStateFlow()
+    val events = OneShotEvents<SpendingToast>()
     private var nextId = 1L
 
-    fun saved(amount: String, category: Category, undo: () -> Unit) = post(SpendingToast.Saved(nextId++, amount, category, undo))
-    fun edited(merchant: String, undo: () -> Unit) = post(SpendingToast.Edited(nextId++, merchant, undo))
-    fun imported(count: Int, categories: Int, undo: () -> Unit) = post(SpendingToast.Imported(nextId++, count, categories, undo))
+    fun saved(amount: String, category: Category, undo: () -> Unit) = events.send(SpendingToast.Saved(nextId++, amount, category, undo))
+    fun edited(merchant: String, undo: () -> Unit) = events.send(SpendingToast.Edited(nextId++, merchant, undo))
+    fun imported(count: Int, categories: Int, undo: () -> Unit) = events.send(SpendingToast.Imported(nextId++, count, categories, undo))
+}
+
+/**
+ * The toast the Spending screen is showing right now. It only lives while the screen is
+ * on display: [leave] (screen goes away, e.g. switching tabs) drops it, so coming back
+ * never shows an old toast again.
+ */
+class ToastSlot {
+    private val _visible = MutableStateFlow<SpendingToast?>(null)
+    val visible: StateFlow<SpendingToast?> = _visible.asStateFlow()
+
+    fun show(t: SpendingToast) { _visible.value = t }
 
     fun dismiss(id: Long) {
-        if (_current.value?.id == id) _current.value = null
+        if (_visible.value?.id == id) _visible.value = null
     }
 
-    private fun post(t: SpendingToast) {
-        _current.value = t
+    /** Undo runs at most once, even if Undo is tapped twice. */
+    fun undo(id: Long) {
+        val t = _visible.value?.takeIf { it.id == id } ?: return
+        _visible.value = null
+        t.undo()
     }
+
+    fun leave() { _visible.value = null }
 }

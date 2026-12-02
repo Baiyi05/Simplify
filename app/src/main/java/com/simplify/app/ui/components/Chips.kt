@@ -69,7 +69,7 @@ fun SelectChip(
     }
 }
 
-enum class TagStyle { Outline, Dashed, Muted, Accent, Warning, Ink }
+enum class TagStyle { Outline, Positive, Dashed, Muted, Accent, Warning, Ink }
 
 /** Small UPPERCASE status pill ("NOW", "DONE", "92% USED", "LIMIT REACHED"). Not tappable, no shadow. */
 @Composable
@@ -78,6 +78,7 @@ fun Tag(text: String, modifier: Modifier = Modifier, style: TagStyle = TagStyle.
     val sz = SimplifyTheme.sizes
     val (fill, ink, border) = when (style) {
         TagStyle.Outline -> Triple(Color.Transparent, c.text, c.border)
+        TagStyle.Positive -> Triple(Color.Transparent, c.heading, c.border) // "ON", "ADDED", "DONE"
         TagStyle.Dashed -> Triple(Color.Transparent, c.text, null)
         TagStyle.Muted -> Triple(Color.Transparent, c.textSecondary, null)
         TagStyle.Accent -> Triple(c.accent, c.onAccent, c.accent)

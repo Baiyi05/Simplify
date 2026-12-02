@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +59,7 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
     val t = SimplifyTheme.type
     val c = SimplifyTheme.colors
     var picking by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(viewModel) { viewModel.done.flow.collect { onSaved() } }
 
     ScreenScaffold(
         topBar = { ScreenHeader(stringResource(R.string.quick_title), onBack = onBack) },
@@ -66,7 +68,7 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
                 PrimaryButton(
                     if (s.canSave) stringResource(R.string.quick_save, Money.format(s.amountSen!!))
                     else stringResource(R.string.quick_add_amount),
-                    { if (viewModel.save()) onSaved() },
+                    viewModel::save,
                     Modifier.weight(1f),
                     enabled = s.canSave,
                 )

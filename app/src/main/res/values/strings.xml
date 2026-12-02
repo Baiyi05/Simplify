@@ -136,6 +136,7 @@
     <string name="detail_from_statement">FROM TNG STATEMENT</string>
     <string name="detail_auto">AUTO-LOGGED</string>
     <string name="detail_manual">ADDED BY YOU</string>
+    <string name="detail_screenshot">FROM SCREENSHOT</string>
     <string name="detail_date">Date</string>
     <string name="detail_rule_question">Always put %1$s in %2$s?</string>
     <plurals name="detail_rule_move">
@@ -158,6 +159,126 @@
     <string name="detail_delete_confirm">Delete</string>
     <string name="detail_save">Save changes</string>
 
-    <!-- Temporary, until batch C builds the import flow -->
-    <string name="preview_import">Preview: finish an import</string>
+    <!-- Add tab -->
+    <string name="add_title">Add</string>
+    <string name="add_import_from_tng">Import from TNG</string>
+    <string name="add_upload">Upload statement</string>
+    <string name="add_upload_meta">PDF │ UP TO 1 YEAR</string>
+    <string name="add_how_statement">How to get your TNG statement</string>
+    <string name="add_screenshot">Choose screenshot</string>
+    <string name="add_screenshot_meta">PAYMENT RECEIPT SCREEN</string>
+    <string name="add_screenshot_reading">READING SCREENSHOT…</string>
+    <string name="add_type_it">Type it</string>
+    <string name="add_type_it_meta">FOR CASH │ e.g. “NASI LEMAK 8”</string>
+    <string name="add_log_as_you_pay">Log as you pay</string>
+    <string name="add_autolog">Auto-log</string>
+    <string name="add_on">On</string>
+    <string name="add_off">Off</string>
+    <string name="add_autolog_meta">%1$d CAUGHT │ LAST %2$d MIN AGO</string>
+    <string name="add_manage">Manage</string>
+    <string name="add_widget">Home screen widget</string>
+    <string name="add_added">Added</string>
+    <string name="add_widget_meta">FOR PAYMENTS IT MISSES</string>
+    <string name="statement_sheet_title">Get your TNG statement</string>
+    <string name="statement_step_1">Open the TNG eWallet app</string>
+    <string name="statement_step_2">Tap Transaction</string>
+    <string name="statement_step_3">Pick your dates</string>
+    <string name="statement_step_4">Tap Email</string>
+    <string name="statement_sheet_note">Upload the PDF from that email. Up to 1 year.</string>
+
+    <!-- Reading statement -->
+    <string name="reading_title">Reading statement</string>
+    <plurals name="reading_pages">
+        <item quantity="one">%1$d PAGE</item>
+        <item quantity="other">%1$d PAGES</item>
+    </plurals>
+    <string name="reading_finding">Finding transactions</string>
+    <string name="reading_progress_cd">Reading statement, %1$d%%</string>
+    <string name="reading_steps">Steps</string>
+    <plurals name="reading_step_pages">
+        <item quantity="one">Read %1$d page</item>
+        <item quantity="other">Read %1$d pages</item>
+    </plurals>
+    <string name="reading_step_find">Find transactions</string>
+    <string name="reading_step_sort">Sort by category</string>
+    <string name="reading_step_privacy">Remove wallet ID and phone number</string>
+    <string name="reading_step_delete">Delete the PDF</string>
+    <string name="step_done">Done</string>
+    <string name="step_now">Now</string>
+    <string name="step_waiting">Waiting</string>
+    <string name="step_next">Next</string>
+    <string name="reading_cancel">Cancel import</string>
+
+    <!-- Review import -->
+    <plurals name="review_title">
+        <item quantity="one">Review %1$d payment</item>
+        <item quantity="other">Review %1$d payments</item>
+    </plurals>
+    <string name="review_meta">%1$s │ %2$d TO CHECK</string>
+    <plurals name="review_notice_lead">
+        <item quantity="one">%1$d payment needs a look</item>
+        <item quantity="other">%1$d payments need a look</item>
+    </plurals>
+    <string name="review_notice_rest">before they are imported.</string>
+    <string name="review_needs_input">Needs your input</string>
+    <string name="review_check">Check</string>
+    <string name="review_unclear_meta">%1$s │ MERCHANT UNCLEAR</string>
+    <string name="review_choose_category">Choose a category</string>
+    <string name="review_category_for">Category for %1$s</string>
+    <string name="review_duplicate">Duplicate</string>
+    <string name="review_duplicate_meta">%1$s │ ALREADY AUTO-LOGGED</string>
+    <string name="review_skip">– skip this one</string>
+    <string name="review_sorted">Sorted by Simplify AI</string>
+    <string name="review_row_meta">%1$s │ %2$s</string>
+    <string name="review_show_more">Show %1$d more</string>
+    <string name="review_cancel">Cancel</string>
+    <plurals name="review_import">
+        <item quantity="one">Import %1$d payment</item>
+        <item quantity="other">Import %1$d payments</item>
+    </plurals>
+    <string name="review_pick_first">Choose a category</string>
+
+    <!-- Couldn't read file -->
+    <string name="failed_title">Couldn’t read this file</string>
+    <string name="failed_pdf_lead">This PDF has no readable text.</string>
+    <string name="failed_pdf_rest">It may be a scanned photo of a statement, or a password-protected file.</string>
+    <string name="failed_shot_lead">No payment found in this picture.</string>
+    <string name="failed_shot_rest">Use a screenshot of the TNG payment receipt screen.</string>
+    <string name="failed_what_you_can_do">What you can do</string>
+    <string name="failed_tip_email">Use the PDF from the TNG email</string>
+    <string name="failed_tip_email_desc">TNG app › Transaction › Email</string>
+    <string name="failed_tip_screens">Send screenshots instead</string>
+    <string name="failed_tip_screens_desc">One receipt = one payment</string>
+    <string name="failed_nothing_saved">Nothing was saved.</string>
+    <string name="failed_autolog_note">For new payments, turn on auto-log. No upload needed.</string>
+    <string name="failed_turn_on">Turn on</string>
+    <string name="failed_another_pdf">Choose another PDF</string>
+    <string name="failed_try_screenshot">Try a screenshot</string>
+
+    <!-- Turn on auto-log -->
+    <string name="setup_title">Turn on auto-log</string>
+    <string name="setup_meta">ANDROID │ ABOUT 2 MINUTES</string>
+    <string name="setup_1_title">Allow notification access</string>
+    <string name="setup_1_desc">Settings › Notification access › Simplify</string>
+    <string name="setup_1_action">Open settings</string>
+    <string name="setup_2_title">Keep Simplify running</string>
+    <string name="setup_2_desc">Some phones stop apps to save battery. Set Battery to Unrestricted. (Xiaomi, Oppo, Vivo, Huawei, Samsung)</string>
+    <string name="setup_2_action">Open battery settings</string>
+    <string name="setup_3_title">Check TNG notifications are on</string>
+    <string name="setup_3_desc">TNG eWallet app › Settings › Notifications. Simplify can only read what TNG sends.</string>
+    <string name="setup_3_action">They are on</string>
+    <string name="setup_4_title">Add the home screen widget</string>
+    <string name="setup_4_desc">For a payment Simplify misses. Touch and hold your home screen › Widgets › Simplify</string>
+    <string name="setup_4_action">Add widget</string>
+    <string name="setup_5_title">Try it once</string>
+    <string name="setup_5_desc">Pay anything with TNG, or send a test notification now.</string>
+    <string name="setup_5_action">Send a test notification</string>
+    <string name="setup_it_works">It works. Saved just now:</string>
+    <string name="setup_privacy">Only TNG notifications are read. Simplify keeps the amount, merchant and time, never your wallet ID.</string>
+    <string name="setup_skip">Skip for now</string>
+    <string name="setup_go_summary">Go to Summary</string>
+
+    <!-- Settings demo -->
+    <string name="demo_ai_offline">Simplify AI is offline</string>
+    <string name="demo_ai_offline_hint">Shows the error screens (statement, screenshot, Ask AI).</string>
 </resources>

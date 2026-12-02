@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.update
  * for a Room-backed repository with the same shape.
  */
 object FakePaymentRepository {
-    private val _payments = MutableStateFlow(FakePayments.november.sortedByDescending { it.time })
+    private val _payments = MutableStateFlow((FakePayments.november + FakePayments.earlier).sortedByDescending { it.time })
     val payments: StateFlow<List<Payment>> = _payments.asStateFlow()
 
     /** Merchant → category rules ("Always put Shopee in Shopping"). */
@@ -36,8 +36,9 @@ object FakePaymentRepository {
     }
 
     fun addAll(batch: List<Payment>): () -> Unit {
-        val ids = batch.map { it.id }.toSet()
-        _payments.update { (it + batch).sortedByDescending { p -> p.time } }
+        val withIds = batch.map { it.copy(id = nextId++) }
+        val ids = withIds.map { it.id }.toSet()
+        _payments.update { (it + withIds).sortedByDescending { p -> p.time } }
         return { _payments.update { list -> list.filterNot { p -> p.id in ids } } }
     }
 

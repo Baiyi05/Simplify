@@ -40,17 +40,37 @@ class FakeAiApi(private val delayMs: Long = 1_500) : AiApi {
         return InsightsResponse(listOf(InsightNoteDto("Toll", "Toll on 20 Nov: RM 28.80")))
     }
 
+    /**
+     * The demo statement: October 2026, 12 payments — the design's Review import board moved
+     * to October so it doesn't duplicate the demo account's November payments.
+     * Anything that isn't a PDF fails like the backend would ("Couldn't read this file").
+     */
     override suspend fun parseStatement(pdf: ByteArray, fileName: String): ParseStatementResponse {
         respond()
+        if (!(pdf.size > 4 && String(pdf, 0, 4, Charsets.US_ASCII) == "%PDF")) throw AiException("Not a readable PDF")
         return ParseStatementResponse(
-            transactions = listOf(TransactionDto("2026-11-19", "7-Eleven Jalan SS15", 8.90, "Food")),
-            needs_review = listOf(NeedsReviewDto("2026-11-20", "DUITNOW QR 88213", 35.00, "merchant_unclear")),
+            transactions = listOf(
+                TransactionDto("2026-10-18", "Grab", 16.50, "Transport"), // already auto-logged
+                TransactionDto("2026-10-19", "7-Eleven Jalan SS15", 8.90, "Food"),
+                TransactionDto("2026-10-20", "PLUS Toll", 23.80, "Toll"),
+                TransactionDto("2026-10-21", "Shopee", 42.00, "Shopping"),
+                TransactionDto("2026-10-22", "Mamak Ali Corner", 7.20, "Food"),
+                TransactionDto("2026-10-23", "LRT Reload", 20.00, "Transport"),
+                TransactionDto("2026-10-24", "Kopitiam Lim", 11.00, "Food"),
+                TransactionDto("2026-10-26", "TNB", 86.40, "Bills"),
+                TransactionDto("2026-10-27", "Restoran Mamak Bistro", 15.80, "Food"),
+                TransactionDto("2026-10-28", "Parking Mid Valley", 5.00, "Toll"),
+                TransactionDto("2026-10-29", "Tealive SS15", 10.90, "Food"),
+            ),
+            needs_review = listOf(NeedsReviewDto("2026-10-20", "DUITNOW QR 88213", 35.00, "merchant_unclear")),
         )
     }
 
+    /** A TNG payment receipt screenshot: today's teh tarik at Mamak Ali Corner. */
     override suspend fun parseReceipt(image: ByteArray, fileName: String): ParseReceiptResponse {
         respond()
-        return ParseReceiptResponse("2026-11-24", "Mamak Ali Corner", 6.50, "Food")
+        if (image.isEmpty()) throw AiException("Empty image")
+        return ParseReceiptResponse("2026-11-24T08:42:00+08:00", "Mamak Ali Corner", 6.50, "Food")
     }
 
     override suspend fun quickAdd(request: QuickAddRequest): QuickAddResponse {

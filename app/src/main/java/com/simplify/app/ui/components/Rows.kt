@@ -75,6 +75,10 @@ fun TransactionRow(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     divider: Boolean = true,
+    /** Second line; defaults to the category name ("19 NOV │ FOOD" on Review import). */
+    meta: String? = null,
+    tileSize: TileSize = TileSize.Large,
+    showTile: Boolean = true,
 ) {
     val c = SimplifyTheme.colors
     Column(modifier) {
@@ -88,10 +92,11 @@ fun TransactionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.rowGap),
         ) {
-            CategoryTile(category, size = TileSize.Large)
+            if (showTile) CategoryTile(category, size = tileSize)
             Column(Modifier.weight(1f)) {
                 Text(merchant, style = SimplifyTheme.type.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(category.labelRes), style = SimplifyTheme.type.bodySmall, color = c.textSecondary)
+                if (meta != null) Text(meta, style = SimplifyTheme.type.meta, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
+                else Text(stringResource(category.labelRes), style = SimplifyTheme.type.bodySmall, color = c.textSecondary)
             }
             Text("−$amount", style = SimplifyTheme.type.amountStrong, color = c.text)
         }

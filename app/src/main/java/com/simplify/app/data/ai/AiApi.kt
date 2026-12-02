@@ -53,5 +53,7 @@ interface AiApi {
 
 /** The one place that picks the implementation. Batch D adds RealAiApi behind a BuildConfig flag. */
 object AiApiProvider {
-    val api: AiApi by lazy { FakeAiApi() }
+    /** The demo backend. Settings › Demo data can make it fail ("AI offline"). */
+    val fake: FakeAiApi by lazy { FakeAiApi() }
+    val api: AiApi get() = fake
 }
