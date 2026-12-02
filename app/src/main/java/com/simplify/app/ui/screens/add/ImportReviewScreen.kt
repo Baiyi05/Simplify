@@ -41,6 +41,7 @@ import com.simplify.app.ui.components.Toggle
 import com.simplify.app.ui.components.TransactionRow
 import com.simplify.app.ui.components.WarningCallout
 import com.simplify.app.ui.components.boldLead
+import com.simplify.app.ui.motion.rememberHaptics
 import com.simplify.app.ui.theme.SimplifyTheme
 import com.simplify.app.util.Money
 import java.time.LocalDate
@@ -57,6 +58,7 @@ private const val SORTED_PREVIEW = 3
 fun ImportReviewRoute(onImported: () -> Unit, onCancel: () -> Unit, viewModel: ImportReviewViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.done.flow.collect { onImported() } }
+    val haptics = rememberHaptics()
     val s = state ?: return
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
@@ -124,7 +126,7 @@ fun ImportReviewRoute(onImported: () -> Unit, onCancel: () -> Unit, viewModel: I
                         .fillMaxWidth()
                         .padding(top = 5.dp)
                         .heightIn(min = SimplifyTheme.sizes.touchTarget)
-                        .toggleable(skip, role = Role.Switch) { viewModel.setSkip(row.key, it) },
+                        .toggleable(skip, role = Role.Switch) { haptics.toggle(it); viewModel.setSkip(row.key, it) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(

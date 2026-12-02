@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.simplify.app.R
 import com.simplify.app.data.model.Category
+import com.simplify.app.ui.motion.Motion
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /**
@@ -58,7 +59,7 @@ fun KopiSteam(modifier: Modifier = Modifier) {
     val reduced = SimplifyTheme.motion.reduced
     val t by if (reduced) remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) } else
         rememberInfiniteTransition(label = "steam").animateFloat(
-            0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "steamT",
+            0f, 1f, infiniteRepeatable(tween(Motion.STEAM_LOOP, easing = LinearEasing), RepeatMode.Restart), label = "steamT",
         )
     val wisps = remember {
         listOf(
@@ -94,7 +95,7 @@ fun AiWaitingCard(header: String, message: String, modifier: Modifier = Modifier
     val progress = remember { Animatable(if (reduced) 0.45f else 0f) }
     LaunchedEffect(reduced) {
         // Creeps towards 90 % over the usual answer time; the answer replaces this card.
-        if (!reduced) progress.animateTo(0.9f, tween(1800, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        if (!reduced) progress.animateTo(0.9f, tween(Motion.AI_WAIT, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
     }
     ReceiptCard(
         modifier.semantics { liveRegion = LiveRegionMode.Polite; contentDescription = message },

@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simplify.app.R
 import com.simplify.app.ui.theme.HardShadow
+import com.simplify.app.ui.motion.PressScale
+import com.simplify.app.ui.motion.rememberHaptics
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /**
@@ -92,6 +94,9 @@ fun HardShadowButton(
     val sz = SimplifyTheme.sizes
     val look = lookFor(kind)
     val content = if (enabled) look.content else c.textSecondary
+    val haptics = rememberHaptics()
+    // Primary buttons give a light tick.
+    val click = if (kind == ButtonKind.Primary) ({ haptics.tick(); onClick() }) else onClick
 
     val surface = if (enabled) {
         Modifier
@@ -106,7 +111,7 @@ fun HardShadowButton(
         modifier
             .height(height ?: look.height)
             .then(surface)
-            .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = click)
             .padding(look.padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -135,7 +140,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 fun ChipButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, @DrawableRes icon: Int? = null) =
     HardShadowButton(text, onClick, modifier, ButtonKind.Chip, enabled, icon)
 
-/** Square 44dp outlined back button — bordered, so it gets the hard shadow. */
+/** Square 44dp outlined back button — bordered, so it sinks 2dp; the arrow also shrinks and springs back. */
 @Composable
 fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = SimplifyTheme.colors
@@ -146,14 +151,14 @@ fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .pressableHardShadow(SimplifyTheme.shadows.small)
             .background(c.background)
             .border(sz.border, c.border)
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = null, indication = PressScale(SimplifyTheme.motion.reduced), role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.action_back), Modifier.size(sz.icon), tint = c.border)
     }
 }
 
-/** Icon-only button (gear, close, ?). No border, no shadow. */
+/** Icon-only button (gear, close, ?). No border, no shadow: shrinks to 0.9 and springs back. */
 @Composable
 fun PlainIconButton(
     @DrawableRes icon: Int,
@@ -166,7 +171,7 @@ fun PlainIconButton(
     Box(
         modifier
             .size(SimplifyTheme.sizes.touchTarget)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = null, indication = PressScale(SimplifyTheme.motion.reduced), role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(icon), contentDescription, Modifier.size(iconSize), tint = tint)

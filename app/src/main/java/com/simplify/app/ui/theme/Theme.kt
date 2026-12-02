@@ -1,35 +1,20 @@
 package com.simplify.app.ui.theme
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import com.simplify.app.ui.motion.SimplifyMotion
+import com.simplify.app.ui.motion.SunkenFlash
 import android.provider.Settings
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
-
-/**
- * Motion tokens. When the user has turned animations off (Developer options or
- * Accessibility › Remove animations), [reduced] is true and every spec snaps.
- */
-@Immutable
-data class SimplifyMotion(val reduced: Boolean) {
-    /** Design easing: cubic-bezier(0.16, 1, 0.3, 1) — quick out, soft landing. */
-    val easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-    val short = 200
-    val medium = 320
-
-    fun <T> standard(durationMs: Int = short): AnimationSpec<T> =
-        if (reduced) snap() else tween(durationMs, easing = easing)
-}
 
 private val LocalColors = staticCompositionLocalOf { SimplifyColors() }
 private val LocalTypography = staticCompositionLocalOf { SimplifyTypography() }
@@ -54,6 +39,7 @@ object SimplifyTheme {
  * Simplify is light-only: the receipt-paper look has no dark variant in the design,
  * and dynamic (wallpaper) colour is off so the brand palette always shows.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SimplifyTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -101,7 +87,14 @@ fun SimplifyTheme(content: @Composable () -> Unit) {
             colorScheme = materialColors,
             typography = remember(typography) { typography.toMaterial() },
             shapes = MaterialShapes,
-            content = content,
-        )
+        ) {
+            // No Material ripple anywhere: rows and links flash to the sunken colour instead
+            // (ui/motion). Set inside MaterialTheme, which would otherwise provide the ripple.
+            CompositionLocalProvider(
+                LocalIndication provides remember(reducedMotion) { SunkenFlash(colors.surfaceSunken, reducedMotion) },
+                LocalRippleConfiguration provides null,
+                content = content,
+            )
+        }
     }
 }

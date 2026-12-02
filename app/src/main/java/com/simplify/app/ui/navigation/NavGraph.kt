@@ -5,6 +5,24 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination
+import androidx.navigation.compose.currentBackStackEntryAsState
+import com.simplify.app.ui.components.LocalScrollToTop
+import com.simplify.app.ui.theme.SimplifyTheme
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.simplify.app.data.session.SessionMode
 import com.simplify.app.data.session.SessionStore
@@ -84,9 +102,31 @@ private fun NavController.backToSpending() {
 }
 
 @Composable
-private fun MainBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    val items = Tab.entries.map { BottomNavItem(stringResource(it.label), it.icon, it.selectedIcon) }
-    BottomNavBar(items, selected.ordinal, { onSelect(Tab.entries[it]) })
+private fun tabItems() = Tab.entries.map { BottomNavItem(stringResource(it.label), it.icon, it.selectedIcon) }
+
+/** Which tab the bar shows for a destination; null = no bar (detail screens). */
+private fun barTabFor(entry: NavBackStackEntry?): Tab? {
+    val route = entry?.destination?.route ?: return null
+    Tab.entries.firstOrNull { it.route == route }?.let { return it }
+    return when (route) {
+        Routes.SETTINGS -> Tab.Summary
+        Routes.LAST_WEEK -> Tab.entries.firstOrNull { it.route == entry.arguments?.getString("from") } ?: Tab.Summary
+        else -> null
+    }
+}
+
+private fun isTab(d: NavDestination) = Tab.entries.any { it.route == d.route }
+
+/** Tapping the tab you are on: its screen scrolls to the top. */
+private object TabReselect {
+    val events = MutableSharedFlow<Tab>(extraBufferCapacity = 1)
+}
+
+/** A tab's root screen: listens for "scroll to top" from the bottom bar. */
+@Composable
+private fun TabRoot(tab: Tab, content: @Composable () -> Unit) {
+    val requests = remember(tab) { TabReselect.events.filter { it == tab }.map { } }
+    CompositionLocalProvider(LocalScrollToTop provides requests, content = content)
 }
 
 /**
@@ -100,13 +140,35 @@ fun SimplifyApp() {
     else key(session) { SimplifyNavGraph() } // new account, fresh screens on its data
 }
 
+/**
+ * Motion (ui/motion): tab switch = quick fade + 8dp rise; detail screens slide in from the
+ * right with a fade and back out on Back, while the screen under them dims a little.
+ * The bottom bar is drawn once over the NavHost (screens keep an invisible copy as spacing),
+ * so its dot can slide and it can slide away under detail screens.
+ */
 @Composable
 private fun SimplifyNavGraph() {
     val nav = rememberNavController()
-    val bar: @Composable (Tab) -> Unit = { tab -> MainBottomBar(tab) { nav.openTab(it) } }
+    val items = tabItems()
+    val bar: @Composable (Tab) -> Unit = { tab -> BottomNavBar(items, tab.ordinal, {}, placeholder = true) }
+    val motion = SimplifyTheme.motion
+    val density = LocalDensity.current
+    val entry by nav.currentBackStackEntryAsState()
+    val barTab = barTabFor(entry)
+    val lastBarTab = remember { mutableStateOf(Tab.Summary) }
+    SideEffect { if (barTab != null) lastBarTab.value = barTab }
 
-    NavHost(navController = nav, startDestination = Tab.Summary.route) {
-        composable(Tab.Summary.route) {
+    Box(Modifier.fillMaxSize()) {
+    NavHost(
+        navController = nav,
+        startDestination = Tab.Summary.route,
+        modifier = Modifier.fillMaxSize(),
+        enterTransition = { if (isTab(targetState.destination)) motion.tabEnter(density) else motion.detailEnter() },
+        exitTransition = { if (isTab(targetState.destination)) motion.tabExit() else motion.underDetailExit() },
+        popEnterTransition = { if (isTab(initialState.destination)) motion.tabEnter(density) else motion.underDetailEnter() },
+        popExitTransition = { if (isTab(initialState.destination)) motion.tabExit() else motion.detailExit() },
+    ) {
+        composable(Tab.Summary.route) { TabRoot(Tab.Summary) {
             SummaryRoute(
                 actions = SummaryActions(
                     openSettings = { nav.navigate(Routes.SETTINGS) },
@@ -118,21 +180,21 @@ private fun SimplifyNavGraph() {
                 ),
                 bottomBar = { bar(Tab.Summary) },
             )
-        }
-        composable(Tab.Spending.route) {
+        } }
+        composable(Tab.Spending.route) { TabRoot(Tab.Spending) {
             SpendingRoute(
                 onOpenPayment = { nav.navigate(Routes.payment(it)) },
                 onQuickAdd = { nav.navigate(Routes.QUICK_ADD) },
                 bottomBar = { bar(Tab.Spending) },
             )
-        }
+        } }
         composable(Routes.QUICK_ADD) {
             QuickAddRoute(onBack = { nav.popBackStack() }, onSaved = { nav.backToSpending() })
         }
         composable(Routes.PAYMENT, arguments = listOf(navArgument(PaymentDetailViewModel.ARG_ID) { type = NavType.LongType })) {
             PaymentDetailRoute(onBack = { nav.popBackStack() }, onDone = { nav.backToSpending() })
         }
-        composable(Tab.Add.route) {
+        composable(Tab.Add.route) { TabRoot(Tab.Add) {
             AddRoute(
                 actions = AddActions(
                     openReading = { nav.navigate(Routes.IMPORT_READING) },
@@ -142,7 +204,7 @@ private fun SimplifyNavGraph() {
                 ),
                 bottomBar = { bar(Tab.Add) },
             )
-        }
+        } }
         composable(Routes.IMPORT_READING) {
             ImportReadingRoute(
                 onReview = { nav.navigate(Routes.IMPORT_REVIEW) { popUpTo(Routes.IMPORT_READING) { inclusive = true } } },
@@ -165,14 +227,14 @@ private fun SimplifyNavGraph() {
                 onTurnOnAutoLog = { nav.navigate(Routes.AUTOLOG_SETUP) },
             )
         }
-        composable(Tab.Ask.route) {
+        composable(Tab.Ask.route) { TabRoot(Tab.Ask) {
             AskRoute(
                 openLastWeek = { nav.navigate(Routes.lastWeek(Tab.Ask)) },
                 openSpending = { nav.openTab(Tab.Spending) },
                 bottomBar = { bar(Tab.Ask) },
             )
-        }
-        composable(Tab.Budget.route) { BudgetRoute(bottomBar = { bar(Tab.Budget) }) }
+        } }
+        composable(Tab.Budget.route) { TabRoot(Tab.Budget) { BudgetRoute(bottomBar = { bar(Tab.Budget) }) } }
 
         composable(Routes.SETTINGS) {
             SettingsRoute(
@@ -201,5 +263,19 @@ private fun SimplifyNavGraph() {
         composable(Routes.AUTOLOG_SETUP) {
             AutoLogSetupRoute(onBack = { nav.popBackStack() }, onDone = { nav.finishTo(Tab.Summary) })
         }
+    }
+
+    // The real bar: slides away under detail screens and back up when they close.
+    AnimatedVisibility(
+        visible = barTab != null,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = motion.barEnter(),
+        exit = motion.barExit(),
+    ) {
+        BottomNavBar(items, (barTab ?: lastBarTab.value).ordinal, { i ->
+            val tab = Tab.entries[i]
+            if (entry?.destination?.route == tab.route) TabReselect.events.tryEmit(tab) else nav.openTab(tab)
+        })
+    }
     }
 }

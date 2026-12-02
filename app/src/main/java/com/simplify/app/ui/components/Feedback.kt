@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.simplify.app.R
+import com.simplify.app.ui.motion.PressScale
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /** "**Saved RM 6.50** to Food & mamak." — bold lead, plain rest. */
@@ -77,7 +78,7 @@ fun SimplifyToast(
                 Modifier
                     .height(SimplifyTheme.sizes.touchTarget)
                     .border(SimplifyTheme.sizes.hairline, c.toastAction)
-                    .clickable(role = Role.Button, onClick = onAction)
+                    .clickable(interactionSource = null, indication = PressScale(SimplifyTheme.motion.reduced), role = Role.Button, onClick = onAction) // dark green: no sand flash
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(actionLabel, style = SimplifyTheme.type.buttonChip, color = c.toastAction) }

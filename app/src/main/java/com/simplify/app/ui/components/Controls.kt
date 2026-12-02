@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.simplify.app.R
+import com.simplify.app.ui.motion.rememberHaptics
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /**
@@ -47,6 +48,7 @@ fun SegmentedControl(
 ) {
     val c = SimplifyTheme.colors
     val sz = SimplifyTheme.sizes
+    val haptics = rememberHaptics()
     Row(
         modifier
             .fillMaxWidth()
@@ -62,7 +64,7 @@ fun SegmentedControl(
                     .weight(1f)
                     .fillMaxHeight()
                     .background(if (selected) c.accent else c.surface)
-                    .selectable(selected, role = Role.RadioButton) { onSelect(i) },
+                    .selectable(selected, role = Role.RadioButton) { if (!selected) haptics.tick(); onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -116,12 +118,13 @@ fun ToggleRow(
     supporting: String? = null,
     divider: Boolean = false,
 ) {
+    val haptics = rememberHaptics()
     Column(modifier) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = SimplifyTheme.sizes.listRowMin)
-                .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+                .toggleable(checked, role = Role.Switch) { haptics.toggle(it); onCheckedChange(it) }
                 .padding(vertical = SimplifyTheme.spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.lg),

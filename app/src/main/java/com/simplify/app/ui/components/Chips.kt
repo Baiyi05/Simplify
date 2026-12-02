@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simplify.app.data.model.Category
+import com.simplify.app.ui.motion.rememberHaptics
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /**
@@ -45,13 +46,14 @@ fun SelectChip(
 ) {
     val c = SimplifyTheme.colors
     val style = SimplifyTheme.type.buttonSecondary
+    val haptics = rememberHaptics()
     Row(
         modifier
             .heightIn(min = minHeight)
             .pressableHardShadow(SimplifyTheme.shadows.small, selected = selected)
             .background(if (selected) c.accent else c.chip)
             .border(SimplifyTheme.sizes.border, c.border)
-            .selectable(selected, interactionSource = null, indication = null, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, interactionSource = null, indication = null, role = Role.RadioButton) { haptics.tick(); onClick() }
             .padding(start = 8.dp, end = if (category != null) 10.dp else 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (category == null) Alignment.CenterHorizontally else Alignment.Start),

@@ -24,7 +24,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.simplify.app.ui.motion.Motion
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -64,6 +72,7 @@ fun ScreenScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     StatusBarIcons(light = statusBarOnGreen)
+    ScrollToTopOnRequest { if (it) scrollState.animateScrollTo(0, tween(Motion.SCROLL_TO_TOP, easing = Motion.easing)) else scrollState.scrollTo(0) }
     val colors = SimplifyTheme.colors
     Scaffold(
         modifier = modifier,
@@ -92,6 +101,7 @@ fun LazyScreenScaffold(
     content: LazyListScope.() -> Unit,
 ) {
     StatusBarIcons(light = statusBarOnGreen)
+    ScrollToTopOnRequest { if (it) listState.animateScrollToItem(0) else listState.scrollToItem(0) }
     val colors = SimplifyTheme.colors
     Scaffold(
         modifier = modifier,
@@ -115,6 +125,21 @@ fun LazyScreenScaffold(
             content = content,
         )
     }
+}
+
+/**
+ * "Scroll to the top" requests for the screen on show: the bottom bar sends one when the
+ * current tab is tapped again. Each tab's root screen gets its own flow (NavGraph).
+ */
+val LocalScrollToTop = staticCompositionLocalOf<Flow<Unit>> { emptyFlow() }
+
+/** Runs [scroll] (animated = true unless reduced motion) on each request. */
+@Composable
+private fun ScrollToTopOnRequest(scroll: suspend (animated: Boolean) -> Unit) {
+    val requests = LocalScrollToTop.current
+    val reduced = SimplifyTheme.motion.reduced
+    val latest by rememberUpdatedState(scroll)
+    LaunchedEffect(requests, reduced) { requests.collect { latest(!reduced) } }
 }
 
 /** Toasts float 16dp in from the sides, just above the bottom bar. */

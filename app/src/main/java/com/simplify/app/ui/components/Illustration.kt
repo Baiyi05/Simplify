@@ -42,6 +42,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.simplify.app.R
+import com.simplify.app.ui.motion.Motion
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /**
@@ -105,7 +106,7 @@ fun TehTarikIllustration(modifier: Modifier = Modifier) {
     } else {
         rememberInfiniteTransition(label = "pour").animateFloat(
             initialValue = 0f, targetValue = 24f,
-            animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(Motion.POUR_LOOP, easing = LinearEasing), RepeatMode.Restart),
             label = "pourPhase",
         )
     }

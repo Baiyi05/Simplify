@@ -16,18 +16,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import com.simplify.app.ui.motion.Motion
 import com.simplify.app.ui.theme.HardShadow
 import com.simplify.app.ui.theme.SimplifyTheme
 import com.simplify.app.ui.theme.hardShadow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/** How long the pressed look stays after a quick tap is released. */
-private const val HOLD_AFTER_RELEASE_MS = 120L
-
-/** Press / release animation length. Snaps when animations are turned off. */
-private const val PRESS_ANIM_MS = 80
 
 /**
  * Hard shadow with a visible press, for every bordered/filled button and chip.
@@ -36,9 +31,9 @@ private const val PRESS_ANIM_MS = 80
  * releases before "pressed" is ever drawn. Instead this watches the raw pointer:
  *  - pressed look starts on pointer down (observed without consuming, so the
  *    button's click and the screen's scroll still work),
- *  - stays at least [HOLD_AFTER_RELEASE_MS] after release,
+ *  - stays at least [Motion.HOLD_AFTER_RELEASE] after release,
  *  - is dropped at once if the touch turns into a scroll,
- *  - the 2dp move and shadow fade animate over [PRESS_ANIM_MS].
+ *  - the 2dp move and shadow fade animate over [Motion.PRESS].
  *
  * [selected] holds the pressed look (selected chips).
  */
@@ -53,7 +48,7 @@ fun Modifier.pressableHardShadow(
     val scope = rememberCoroutineScope()
     val progress by animateFloatAsState(
         targetValue = if (held || selected) 1f else 0f,
-        animationSpec = SimplifyTheme.motion.standard(PRESS_ANIM_MS),
+        animationSpec = SimplifyTheme.motion.standard(Motion.PRESS),
         label = "press",
     )
     val pressOffset = SimplifyTheme.shadows.pressOffset
@@ -80,7 +75,7 @@ fun Modifier.pressableHardShadow(
                 } finally {
                     if (tapped) {
                         releaseJob = scope.launch {
-                            delay(HOLD_AFTER_RELEASE_MS)
+                            delay(Motion.HOLD_AFTER_RELEASE)
                             held = false
                         }
                     } else {
