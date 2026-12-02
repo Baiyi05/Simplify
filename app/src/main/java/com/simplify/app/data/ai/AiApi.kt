@@ -81,5 +81,8 @@ object AiApiProvider {
     /** The demo backend. Settings › Demo data can make it fail ("AI offline"). */
     val fake: FakeAiApi by lazy { FakeAiApi() }
     private val real: AiApi by lazy { RealAiApi(BuildConfig.AI_BASE_URL, offline = { fake.alwaysFail }) }
-    val api: AiApi get() = if (BuildConfig.USE_FAKE_AI) fake else real
+    /** Tests only: what every screen gets instead, so unit tests never call the live backend. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile var testOverride: AiApi? = null
+    val api: AiApi get() = testOverride ?: if (BuildConfig.USE_FAKE_AI) fake else real
 }

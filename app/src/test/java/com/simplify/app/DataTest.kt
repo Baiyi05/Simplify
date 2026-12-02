@@ -3,6 +3,7 @@ package com.simplify.app
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.FakeAiApi
 import com.simplify.app.data.db.AccountDatabase
 import com.simplify.app.data.db.AppDatabase
@@ -75,11 +76,13 @@ class DataTest {
     }
 
     @Before fun setUp() {
+        AiApiProvider.testOverride = FakeAiApi(delayMs = 0) // never the live backend in tests
         Dispatchers.setMain(dispatcher)
         startApp()
     }
 
     @After fun tearDown() {
+        AiApiProvider.testOverride = null
         killApp()
         Dispatchers.resetMain()
     }
