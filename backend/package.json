@@ -1,0 +1,34 @@
+{
+  "name": "simplify-backend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "postinstall": "node scripts/fix-langgraph-esm.mjs",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "node --conditions=react-server --import ./tests/register.mjs --test tests/api.test.mjs"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.3.7",
+    "@langchain/openrouter": "^0.4.27",
+    "deepagents": "^1.17.1",
+    "langchain": "^1.6.4",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
+    "unpdf": "^2.2.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "typescript": "^5"
+  }
+}
