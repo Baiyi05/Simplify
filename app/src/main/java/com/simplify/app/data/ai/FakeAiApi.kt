@@ -27,17 +27,12 @@ class FakeAiApi(private val delayMs: Long = 1_500) : AiApi {
 
     override suspend fun ask(request: AskRequest): AskResponse {
         respond()
-        return AskResponse(
-            answer = "Tight, but yes. RM 357.40 left for 6 days, and you usually spend about RM 190 in 6 days. You would end with about RM 17. Skipping Grab this week makes it comfortable.",
-            highlight = "about RM 17",
-            table = listOf(TableRowDto("Food & mamak", 312.40)),
-            based_on = 46,
-        )
+        return FakeAiAnswers.ask(request)
     }
 
     override suspend fun insights(request: InsightsRequest): InsightsResponse {
         respond()
-        return InsightsResponse(listOf(InsightNoteDto("Toll", "Toll on 20 Nov: RM 28.80")))
+        return FakeAiAnswers.insights(request)
     }
 
     /**

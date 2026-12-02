@@ -280,4 +280,36 @@
     <!-- Settings demo -->
     <string name="demo_ai_offline">Simplify AI is offline</string>
     <string name="demo_ai_offline_hint">Shows the error screens (statement, screenshot, Ask AI).</string>
+    <!-- Ask AI -->
+    <string name="ask_title">Ask AI</string>
+    <string name="ask_last_week">Last week</string>
+    <string name="ask_placeholder">Ask about your spending</string>
+    <string name="ask_send">Send</string>
+    <string name="ask_suggestions">Suggested questions</string>
+    <string name="ask_chip_october">vs October</string>
+    <string name="ask_chip_toll">Toll this month</string>
+    <string name="ask_chip_saving">Saving goal</string>
+    <string name="ask_q_october">How does this month compare with October?</string>
+    <string name="ask_q_toll">How much did I spend on toll this month?</string>
+    <string name="ask_q_saving">How much can I save this month?</string>
+    <string name="ask_waiting_header">SIMPLIFY AI │ %1$s</string>
+    <string name="ask_waiting">Reading your %1$d payments…</string>
+    <string name="ask_based_on">BASED ON %1$d PAYMENTS IN %2$s</string>
+    <string name="ask_see_payments">See payments</string>
+    <string name="ask_error_lead">Couldn’t reach Simplify AI.</string>
+    <string name="ask_error_rest">Your question is kept. Check your connection, then try again.</string>
+    <string name="ask_retry">Retry</string>
+
+    <!-- Last week -->
+    <string name="week_title">Last week</string>
+    <string name="week_spent">RM spent</string>
+    <string name="week_vs">vs week before</string>
+    <string name="week_top">Top day RM</string>
+    <string name="week_day_by_day">Day by day</string>
+    <string name="week_chart_cd">Daily spending; %1$s highest at RM %2$s</string>
+    <string name="week_noticed">What Simplify AI noticed</string>
+    <string name="week_reading">SIMPLIFY AI IS READING LAST WEEK…</string>
+    <string name="week_error_rest">The numbers above are from your phone and still correct.</string>
+    <string name="week_ask">Ask Simplify AI about last week</string>
+    <string name="week_question">How did last week go?</string>
 </resources>

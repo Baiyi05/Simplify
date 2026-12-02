@@ -1,0 +1,104 @@
+package com.simplify.app.ui.screens.ask
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.simplify.app.data.ai.AiApi
+import com.simplify.app.data.ai.AiApiProvider
+import com.simplify.app.data.ai.AiException
+import com.simplify.app.data.ai.AiRequestBuilder
+import com.simplify.app.data.fake.FakePaymentRepository
+import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.model.Category
+import com.simplify.app.data.model.Payment
+import com.simplify.app.ui.components.DayBar
+import com.simplify.app.util.Money
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+import kotlin.math.roundToLong
+
+/** Last week's numbers, worked out on the phone. */
+data class WeekNumbers(
+    val range: String,
+    val spent: String,
+    val change: String,
+    val topDay: String,
+    val topDayName: String,
+    val bars: List<DayBar>,
+)
+
+data class Note(val category: Category, val text: String)
+
+data class InsightsUiState(
+    val week: WeekNumbers,
+    val notes: List<Note>? = null,
+    val failed: Boolean = false,
+) {
+    val reading: Boolean get() = notes == null && !failed
+}
+
+object WeekMath {
+    /** The Monday-to-Sunday week before the one [today] is in. */
+    fun lastWeekStart(today: LocalDate): LocalDate = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(1)
+
+    fun numbers(payments: List<Payment>, start: LocalDate): WeekNumbers {
+        fun total(from: LocalDate) = payments.filter { val d = it.time.toLocalDate(); !d.isBefore(from) && d.isBefore(from.plusDays(7)) }.sumOf { it.amountSen }
+        val days = (0L..6L).map { start.plusDays(it) }
+        val perDay = days.map { d -> payments.filter { it.time.toLocalDate() == d }.sumOf { it.amountSen } }
+        val max = perDay.max().coerceAtLeast(1)
+        val topIndex = perDay.indexOf(perDay.max())
+        val now = total(start)
+        val before = total(start.minusDays(7))
+        val change = if (before == 0L) "—" else ((now - before) * 100.0 / before).roundToLong().let { if (it >= 0) "+$it%" else "−${-it}%" }
+        val end = start.plusDays(6)
+        return WeekNumbers(
+            range = "${start.dayOfMonth} – ${end.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)).uppercase(Locale.ENGLISH)}",
+            spent = Money.format(now),
+            change = change,
+            topDay = Money.format(perDay[topIndex]),
+            topDayName = days[topIndex].dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH),
+            bars = days.mapIndexed { i, d ->
+                DayBar(
+                    day = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).uppercase(Locale.ENGLISH),
+                    value = ((perDay[i] + 50) / 100).toString(), // whole ringgit, as in the design
+                    fraction = perDay[i].toFloat() / max,
+                    top = i == topIndex && perDay[i] > 0,
+                )
+            },
+        )
+    }
+}
+
+class InsightsViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
+    private val start = WeekMath.lastWeekStart(FakeSummaryData.today)
+    private val _state = MutableStateFlow(InsightsUiState(WeekMath.numbers(FakePaymentRepository.payments.value, start)))
+    val state: StateFlow<InsightsUiState> = _state.asStateFlow()
+
+    init { load() }
+
+    fun retry() {
+        _state.update { it.copy(failed = false, notes = null) }
+        load()
+    }
+
+    private fun load() {
+        viewModelScope.launch {
+            try {
+                val r = ai.insights(AiRequestBuilder.insights(start, FakePaymentRepository.payments.value))
+                _state.update { s ->
+                    s.copy(notes = r.notes.map { n -> Note(Category.entries.firstOrNull { it.name == n.category } ?: Category.Other, n.text) })
+                }
+            } catch (e: AiException) {
+                _state.update { it.copy(failed = true) }
+            }
+        }
+    }
+}

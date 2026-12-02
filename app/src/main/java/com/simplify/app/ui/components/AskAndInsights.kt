@@ -174,7 +174,8 @@ fun ChatComposer(
             contentPadding = PaddingValues(start = 16.dp, end = 18.dp, top = 0.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(suggestions) { s -> SecondaryButton(s, { onSuggestion(s) }, enabled = enabled) }
+            // Same look while an answer is on its way (design); taps are ignored until then.
+            items(suggestions) { s -> SecondaryButton(s, { if (enabled) onSuggestion(s) }) }
         }
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
@@ -182,7 +183,8 @@ fun ChatComposer(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SimplifyTextField(text, onText, Modifier.weight(1f), placeholder = placeholder)
-            PrimaryButton(sendLabel, onSend, height = SimplifyTheme.sizes.touchTarget, enabled = enabled && text.isNotBlank())
+            // Always the design's green Send; an empty box or a pending answer makes it do nothing.
+            PrimaryButton(sendLabel, { if (enabled && text.isNotBlank()) onSend() }, height = SimplifyTheme.sizes.touchTarget)
         }
     }
 }
@@ -236,5 +238,20 @@ fun InsightRow(category: Category, text: String, divider: Boolean = true) {
             Text(text, style = SimplifyTheme.type.bodyStrong, color = SimplifyTheme.colors.text)
         }
         if (divider) DashedDivider()
+    }
+}
+
+/** Three big numbers in a row with a tan rule underneath (Last week). */
+@Composable
+fun StatRow(stats: List<SummaryStat>, modifier: Modifier = Modifier) {
+    val c = SimplifyTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .drawBehind { drawLine(c.divider, Offset(0f, size.height - 0.5.dp.toPx()), Offset(size.width, size.height - 0.5.dp.toPx()), 1.dp.toPx()) }
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        stats.forEach { StatBlock(it, Modifier.weight(1f), large = true) }
     }
 }

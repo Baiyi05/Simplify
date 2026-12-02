@@ -31,7 +31,7 @@ object FakeSummaryData {
     val today: LocalDate = LocalDate.of(2026, 11, 24)
     val currentMonth: YearMonth = YearMonth.from(today)
 
-    private const val BUDGET = 120_000L
+    const val BUDGET = 120_000L
     private val limits = mapOf(
         Category.Food to 40_000L,
         Category.Transport to 20_000L,
@@ -81,6 +81,8 @@ object FakeSummaryData {
         Category.Food to 35_200, Category.Other to 16_600, Category.Transport to 15_000,
         Category.Bills to 15_000, Category.Shopping to 10_000, Category.Toll to 9_000,
     )
+
+    fun limitFor(c: Category): Long = limits.getValue(c)
 
     /** Months that have payments, newest first. Empty on first run. */
     fun months(scenario: DemoScenario): List<YearMonth> =
