@@ -15,7 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.simplify.app.R
@@ -66,5 +69,25 @@ fun AiAnswerCard(time: String, modifier: Modifier = Modifier, content: @Composab
         }
         DashedDivider(tone = DividerTone.Ink)
         Column(Modifier.padding(top = SimplifyTheme.spacing.md), content = content)
+    }
+}
+
+/**
+ * Answer text: `**…**` becomes bold, and [highlight] (a key number) gets the mustard
+ * marker and bold, as in the design.
+ */
+@Composable
+fun aiAnswerText(text: String, highlight: String?): AnnotatedString {
+    val marker = highlightStyle()
+    return buildAnnotatedString {
+        val parts = text.split("**")
+        parts.forEachIndexed { i, part ->
+            val start = length
+            if (i % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part) } else append(part)
+            if (highlight != null) {
+                val at = part.indexOf(highlight)
+                if (at >= 0) addStyle(marker, start + at, start + at + highlight.length)
+            }
+        }
     }
 }

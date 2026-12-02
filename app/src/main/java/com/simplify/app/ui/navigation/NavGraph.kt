@@ -20,6 +20,9 @@ import com.simplify.app.ui.screens.add.AddRoute
 import com.simplify.app.ui.screens.add.ImportFailedRoute
 import com.simplify.app.ui.screens.add.ImportReadingRoute
 import com.simplify.app.ui.screens.add.ImportReviewRoute
+import com.simplify.app.ui.screens.ask.AskRequests
+import com.simplify.app.ui.screens.ask.AskRoute
+import com.simplify.app.ui.screens.ask.InsightsRoute
 import com.simplify.app.ui.screens.autolog.AutoLogSetupRoute
 import com.simplify.app.ui.screens.placeholder.ComingSoonScreen
 import com.simplify.app.ui.screens.spending.PaymentDetailRoute
@@ -48,7 +51,8 @@ private object Routes {
     const val IMPORT_READING = "import/reading"
     const val IMPORT_REVIEW = "import/review"
     const val IMPORT_FAILED = "import/failed"
-    const val LAST_WEEK = "last-week"
+    const val LAST_WEEK = "last-week?from={from}"
+    fun lastWeek(from: Tab) = "last-week?from=${from.route}"
     const val AUTOLOG_SETUP = "autolog-setup"
 }
 
@@ -91,7 +95,7 @@ fun SimplifyNavGraph() {
                     openSettings = { nav.navigate(Routes.SETTINGS) },
                     openBudget = { nav.openTab(Tab.Budget) },
                     openAsk = { nav.openTab(Tab.Ask) },
-                    openLastWeek = { nav.navigate(Routes.LAST_WEEK) },
+                    openLastWeek = { nav.navigate(Routes.lastWeek(Tab.Summary)) },
                     openAutoLogSetup = { nav.navigate(Routes.AUTOLOG_SETUP) },
                     openImport = { nav.openTab(Tab.Add) },
                 ),
@@ -144,7 +148,13 @@ fun SimplifyNavGraph() {
                 onTurnOnAutoLog = { nav.navigate(Routes.AUTOLOG_SETUP) },
             )
         }
-        composable(Tab.Ask.route) { ComingSoonScreen(stringResource(R.string.tab_ask), "D", { bar(Tab.Ask) }) }
+        composable(Tab.Ask.route) {
+            AskRoute(
+                openLastWeek = { nav.navigate(Routes.lastWeek(Tab.Ask)) },
+                openSpending = { nav.openTab(Tab.Spending) },
+                bottomBar = { bar(Tab.Ask) },
+            )
+        }
         composable(Tab.Budget.route) { ComingSoonScreen(stringResource(R.string.tab_budget), "E", { bar(Tab.Budget) }) }
 
         composable(Routes.SETTINGS) {
@@ -154,8 +164,20 @@ fun SimplifyNavGraph() {
                 bottomBar = { bar(Tab.Summary) },
             )
         }
-        composable(Routes.LAST_WEEK) {
-            ComingSoonScreen(stringResource(R.string.summary_last_week), "D", { bar(Tab.Summary) }, onBack = { nav.popBackStack() })
+        composable(Routes.LAST_WEEK, arguments = listOf(navArgument("from") { type = NavType.StringType; defaultValue = Tab.Summary.route })) { entry ->
+            val from = Tab.entries.firstOrNull { it.route == entry.arguments?.getString("from") } ?: Tab.Summary
+            InsightsRoute(
+                onBack = { nav.popBackStack() },
+                onAskAboutWeek = { question ->
+                    // One-shot: Ask AI takes the question when it is on screen.
+                    AskRequests.events.send(question)
+                    if (!nav.popBackStack(Tab.Ask.route, inclusive = false)) {
+                        nav.popBackStack()
+                        nav.openTab(Tab.Ask)
+                    }
+                },
+                bottomBar = { bar(from) },
+            )
         }
         composable(Routes.AUTOLOG_SETUP) {
             AutoLogSetupRoute(onBack = { nav.popBackStack() }, onDone = { nav.finishTo(Tab.Summary) })

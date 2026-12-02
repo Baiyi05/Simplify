@@ -55,7 +55,12 @@ import java.time.ZoneOffset
  * room for the gesture bar below.
  */
 @Composable
-fun BottomActionBar(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+fun BottomActionBar(
+    modifier: Modifier = Modifier,
+    /** false when a tab bar sits below it (that bar already clears the gesture area). */
+    insets: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
     val c = SimplifyTheme.colors
     Row(
         modifier
@@ -66,7 +71,7 @@ fun BottomActionBar(modifier: Modifier = Modifier, content: @Composable RowScope
                 drawLine(c.divider, Offset(0f, w / 2), Offset(size.width, w / 2), strokeWidth = w)
             }
             // Sits above the gesture bar, and above the keyboard while typing.
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+            .then(if (insets) Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)) else Modifier)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         content = content,

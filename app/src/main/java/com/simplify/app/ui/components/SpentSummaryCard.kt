@@ -73,15 +73,16 @@ fun HeroAmount(
 @Immutable
 data class SummaryStat(val value: String, val label: String)
 
-/** One number + UPPERCASE label ("357.40 / RM LEFT"). */
+/** One number + UPPERCASE label ("357.40 / RM LEFT"). [large] = 24sp (Last week). */
 @Composable
-fun StatBlock(stat: SummaryStat, modifier: Modifier = Modifier) {
+fun StatBlock(stat: SummaryStat, modifier: Modifier = Modifier, large: Boolean = false) {
     Column(
         modifier.semantics(mergeDescendants = true) { },
         verticalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.xs),
     ) {
-        Text(stat.value, style = SimplifyTheme.type.stat, color = SimplifyTheme.colors.text, maxLines = 1)
-        Text(stat.label.uppercase(), style = SimplifyTheme.type.label, color = SimplifyTheme.colors.textSecondary)
+        val style = SimplifyTheme.type.stat.let { if (large) it.copy(fontSize = SimplifyTheme.type.screenTitle.fontSize) else it }
+        OneLineText(stat.value, style, SimplifyTheme.colors.text)
+        OneLineText(stat.label.uppercase(), SimplifyTheme.type.label, SimplifyTheme.colors.textSecondary)
     }
 }
 
