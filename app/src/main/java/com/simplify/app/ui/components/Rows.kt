@@ -110,6 +110,8 @@ fun CategorySpendRow(
     status: BudgetStatus,
     shareOfSpending: Float,
     modifier: Modifier = Modifier,
+    /** For OVER BUDGET rows: whole ringgit over the limit, shown as "RM 36 over". */
+    overByRm: String? = null,
     divider: Boolean = true,
 ) {
     val c = SimplifyTheme.colors
@@ -118,7 +120,8 @@ fun CategorySpendRow(
     val sub: String? = when (status.level) {
         BudgetLevel.OnTrack -> null
         BudgetLevel.NearLimit -> stringResource(R.string.budget_percent_used, status.percent)
-        else -> stringResource(status.level.label)
+        BudgetLevel.Over -> if (overByRm != null) stringResource(R.string.budget_over_by, overByRm) else stringResource(status.level.label)
+        BudgetLevel.LimitReached -> stringResource(status.level.label)
     }
     Column(modifier) {
         Row(

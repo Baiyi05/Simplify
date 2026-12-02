@@ -33,4 +33,58 @@
     <string name="action_undo">Undo</string>
     <string name="ai_answer_header">SIMPLIFY AI</string>
     <string name="amount_spent_description">RM %1$s spent</string>
+    <string name="budget_over_by">RM %1$s over</string>
+
+    <!-- Navigation -->
+    <string name="tab_summary">Summary</string>
+    <string name="tab_spending">Spending</string>
+    <string name="tab_add">Add</string>
+    <string name="tab_ask">Ask AI</string>
+    <string name="tab_budget">Budget</string>
+
+    <!-- Summary -->
+    <string name="summary_header_meta">%1$s │ DAY %2$d / %3$d</string>
+    <string name="summary_header_meta_empty">%1$s │ 0 PAYMENTS</string>
+    <string name="settings_and_privacy">Settings and privacy</string>
+    <string name="summary_month_button">Month</string>
+    <string name="summary_spent_in">Spent in %1$s</string>
+    <string name="summary_where_it_went">Where it went</string>
+    <string name="summary_budget_button">Budget</string>
+    <string name="summary_ask_button">Ask</string>
+    <string name="summary_last_week">Last week</string>
+    <string name="summary_stat_left">RM left</string>
+    <string name="summary_stat_over">RM over</string>
+    <string name="summary_stat_budget">RM budget</string>
+    <string name="summary_stat_days_left">Days left</string>
+    <string name="summary_stat_payments">Payments</string>
+    <string name="summary_near_lead">%1$d%% of your budget is used</string>
+    <string name="summary_near_rest">, with %1$d days left. About RM %2$s a day keeps you on track.</string>
+    <string name="summary_reached_lead">You have used all of your budget</string>
+    <string name="summary_reached_rest">, with %1$d days left.</string>
+    <string name="summary_over_lead">You are RM %1$s over budget</string>
+    <string name="summary_over_rest">, with %1$d days left.</string>
+    <string name="summary_budget_label">Budget</string>
+    <string name="summary_not_set">Not set</string>
+    <string name="summary_set_budget">Set budget</string>
+    <string name="summary_nothing_yet">Nothing here yet.</string>
+    <string name="summary_turn_on_autolog">Turn on auto-log</string>
+    <string name="summary_what_is_autolog">What is auto-log?</string>
+    <string name="summary_bring_in_pdf">Bring in past months (PDF)</string>
+    <string name="autolog_sheet_p1">When TNG sends a payment notification, Simplify saves it for you.</string>
+    <string name="autolog_sheet_p2">Missed one? Tap the Simplify widget on your home screen, or type it in.</string>
+    <string name="action_got_it">Got it</string>
+    <string name="month_sheet_title">Pick a month</string>
+
+    <!-- Settings (batch A: demo data only) -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_demo_data">Demo data</string>
+    <string name="settings_demo_hint">For the hackathon demo only. Shows Summary in each budget state.</string>
+    <string name="demo_on_track">On track</string>
+    <string name="demo_near_limit">Near limit</string>
+    <string name="demo_over">Over</string>
+    <string name="demo_first_run">First run</string>
+    <string name="settings_version">SIMPLIFY V1.0</string>
+
+    <!-- Placeholders for screens built in later batches -->
+    <string name="coming_in_batch">This screen is built in batch %1$s.</string>
 </resources>

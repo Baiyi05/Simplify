@@ -1,0 +1,264 @@
+package com.simplify.app.ui.screens.summary
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.simplify.app.R
+import com.simplify.app.ui.components.BrandTopBar
+import com.simplify.app.ui.components.CategorySpendRow
+import com.simplify.app.ui.components.CheckerPanel
+import com.simplify.app.ui.components.EmptySummaryCard
+import com.simplify.app.ui.components.HelpButton
+import com.simplify.app.ui.components.Illustration
+import com.simplify.app.ui.components.LinkRow
+import com.simplify.app.ui.components.PlainIconButton
+import com.simplify.app.ui.components.PrimaryButton
+import com.simplify.app.ui.components.ReceiptSheet
+import com.simplify.app.ui.components.ScreenScaffold
+import com.simplify.app.ui.components.SecondaryButton
+import com.simplify.app.ui.components.SectionHeader
+import com.simplify.app.ui.components.SelectChip
+import com.simplify.app.ui.components.SpentSummaryCard
+import com.simplify.app.ui.components.SummaryStat
+import com.simplify.app.ui.components.WarningCallout
+import com.simplify.app.ui.components.boldLead
+import com.simplify.app.ui.theme.SimplifyTheme
+import java.time.YearMonth
+
+/** Where the Summary tab can send the user. */
+data class SummaryActions(
+    val openSettings: () -> Unit,
+    val openBudget: () -> Unit,
+    val openAsk: () -> Unit,
+    val openLastWeek: () -> Unit,
+    val openAutoLogSetup: () -> Unit,
+    val openImport: () -> Unit,
+)
+
+@Composable
+fun SummaryRoute(
+    actions: SummaryActions,
+    bottomBar: @Composable () -> Unit,
+    viewModel: SummaryViewModel = viewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    SummaryScreen(state, actions, bottomBar, onSelectMonth = viewModel::selectMonth)
+}
+
+@Composable
+fun SummaryScreen(
+    state: SummaryUiState,
+    actions: SummaryActions,
+    bottomBar: @Composable () -> Unit,
+    onSelectMonth: (YearMonth) -> Unit,
+) {
+    val c = SimplifyTheme.colors
+    val t = SimplifyTheme.type
+    var monthSheet by rememberSaveable { mutableStateOf(false) }
+    var autoLogSheet by rememberSaveable { mutableStateOf(false) }
+
+    ScreenScaffold(
+        statusBarOnGreen = true,
+        topBar = {
+            BrandTopBar {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when (state) {
+                            is SummaryUiState.Content -> stringResource(R.string.summary_header_meta, state.headerMonth, state.day, state.daysInMonth)
+                            is SummaryUiState.FirstRun -> stringResource(R.string.summary_header_meta_empty, state.headerMonth)
+                        },
+                        style = t.amountSmall,
+                        color = c.onHeader,
+                    )
+                    PlainIconButton(
+                        R.drawable.ic_settings, stringResource(R.string.settings_and_privacy), actions.openSettings,
+                        tint = c.onHeader, modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+        },
+        bottomBar = bottomBar,
+    ) {
+        // Title row
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = SimplifyTheme.spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(state.monthTitle, style = t.screenTitle, color = c.heading, modifier = Modifier.weight(1f).semantics { heading() })
+            if (state is SummaryUiState.Content && state.months.size > 1) {
+                SecondaryButton(stringResource(R.string.summary_month_button), { monthSheet = true })
+            }
+        }
+
+        when (state) {
+            is SummaryUiState.Content -> Content(state, actions)
+            is SummaryUiState.FirstRun -> FirstRun(state, actions, onWhatIsAutoLog = { autoLogSheet = true })
+        }
+    }
+
+    if (monthSheet && state is SummaryUiState.Content) {
+        ReceiptSheet(onDismiss = { monthSheet = false }) {
+            Text(stringResource(R.string.month_sheet_title), style = t.dialogTitle, color = c.heading)
+            Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.months.forEach { option ->
+                    SelectChip(
+                        option.label,
+                        selected = option.month == state.selectedMonth,
+                        onClick = {
+                            onSelectMonth(option.month)
+                            monthSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        minHeight = 48.dp,
+                    )
+                }
+            }
+        }
+    }
+
+    if (autoLogSheet) {
+        ReceiptSheet(onDismiss = { autoLogSheet = false }) {
+            Text(stringResource(R.string.summary_what_is_autolog), style = t.dialogTitle, color = c.heading)
+            Text(stringResource(R.string.autolog_sheet_p1), style = t.body, color = c.text, modifier = Modifier.padding(top = 10.dp))
+            Text(stringResource(R.string.autolog_sheet_p2), style = t.body, color = c.text, modifier = Modifier.padding(top = 10.dp))
+            PrimaryButton(
+                stringResource(R.string.summary_turn_on_autolog),
+                {
+                    autoLogSheet = false
+                    actions.openAutoLogSetup()
+                },
+                Modifier.fillMaxWidth().padding(top = 18.dp),
+            )
+            SecondaryButton(stringResource(R.string.action_got_it), { autoLogSheet = false }, Modifier.fillMaxWidth().padding(top = 8.dp), height = 46.dp)
+        }
+    }
+}
+
+@Composable
+private fun Content(state: SummaryUiState.Content, actions: SummaryActions) {
+    val s = SimplifyTheme.spacing
+    SpentSummaryCard(
+        title = stringResource(R.string.summary_spent_in, state.monthName),
+        amount = state.amount,
+        status = state.status,
+        stats = state.stats.map { SummaryStat(it.value, statLabel(it.kind)) },
+    )
+
+    SectionHeader(
+        stringResource(R.string.summary_where_it_went),
+        Modifier.padding(top = s.xl),
+        trailing = { SecondaryButton(stringResource(R.string.summary_budget_button), actions.openBudget) },
+    )
+    Column {
+        state.rows.forEachIndexed { i, row ->
+            CategorySpendRow(
+                category = row.category,
+                amount = row.amount,
+                status = row.status,
+                shareOfSpending = row.shareOfSpending,
+                overByRm = row.overByRm,
+                divider = i < state.rows.lastIndex,
+            )
+        }
+    }
+
+    state.callout?.let { callout ->
+        WarningCallout(
+            calloutText(callout),
+            Modifier.padding(top = s.lg),
+            actionLabel = stringResource(R.string.summary_ask_button),
+            onAction = actions.openAsk,
+        )
+    }
+
+    if (state.lastWeekRange != null) {
+        LinkRow(
+            stringResource(R.string.summary_last_week),
+            actions.openLastWeek,
+            Modifier.padding(top = s.lg),
+            meta = state.lastWeekRange,
+            value = state.lastWeekAmount,
+        )
+    }
+    Spacer(Modifier.height(s.xl))
+}
+
+@Composable
+private fun FirstRun(state: SummaryUiState.FirstRun, actions: SummaryActions, onWhatIsAutoLog: () -> Unit) {
+    val c = SimplifyTheme.colors
+    EmptySummaryCard(
+        title = stringResource(R.string.summary_spent_in, state.monthName),
+        amount = "0.00",
+        budgetLabel = stringResource(R.string.summary_budget_label),
+        notSetLabel = stringResource(R.string.summary_not_set),
+        setBudgetLabel = stringResource(R.string.summary_set_budget),
+        onSetBudget = actions.openBudget,
+    )
+    CheckerPanel(Modifier.padding(top = SimplifyTheme.spacing.xxxl, bottom = SimplifyTheme.spacing.xxxl)) {
+        Illustration(R.drawable.illus_summary_empty, Modifier.align(Alignment.CenterHorizontally))
+        Text(
+            stringResource(R.string.summary_nothing_yet),
+            style = SimplifyTheme.type.dialogTitle,
+            color = c.heading,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp).semantics { heading() },
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            PrimaryButton(stringResource(R.string.summary_turn_on_autolog), actions.openAutoLogSetup, Modifier.weight(1f))
+            HelpButton(stringResource(R.string.summary_what_is_autolog), onWhatIsAutoLog)
+        }
+        SecondaryButton(stringResource(R.string.summary_bring_in_pdf), actions.openImport, Modifier.fillMaxWidth().padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun statLabel(kind: StatKind): String = stringResource(
+    when (kind) {
+        StatKind.Left -> R.string.summary_stat_left
+        StatKind.Over -> R.string.summary_stat_over
+        StatKind.Budget -> R.string.summary_stat_budget
+        StatKind.DaysLeft -> R.string.summary_stat_days_left
+        StatKind.Payments -> R.string.summary_stat_payments
+    }
+)
+
+@Composable
+private fun calloutText(callout: CalloutUi): AnnotatedString = when (callout) {
+    is CalloutUi.Note -> boldLead(callout.text)
+    is CalloutUi.Near -> boldLead(
+        stringResource(R.string.summary_near_lead, callout.percent),
+        stringResource(R.string.summary_near_rest, callout.daysLeft, callout.perDayRm),
+        separator = "",
+    )
+    is CalloutUi.Reached -> boldLead(
+        stringResource(R.string.summary_reached_lead),
+        stringResource(R.string.summary_reached_rest, callout.daysLeft),
+        separator = "",
+    )
+    is CalloutUi.Over -> boldLead(
+        stringResource(R.string.summary_over_lead, callout.overBy),
+        stringResource(R.string.summary_over_rest, callout.daysLeft) + (callout.note?.let { " $it" } ?: ""),
+        separator = "",
+    )
+}

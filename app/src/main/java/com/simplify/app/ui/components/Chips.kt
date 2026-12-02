@@ -69,7 +69,7 @@ fun SelectChip(
     }
 }
 
-enum class TagStyle { Outline, Dashed, Accent, Warning, Ink }
+enum class TagStyle { Outline, Dashed, Muted, Accent, Warning, Ink }
 
 /** Small UPPERCASE status pill ("NOW", "DONE", "92% USED", "LIMIT REACHED"). Not tappable, no shadow. */
 @Composable
@@ -79,6 +79,7 @@ fun Tag(text: String, modifier: Modifier = Modifier, style: TagStyle = TagStyle.
     val (fill, ink, border) = when (style) {
         TagStyle.Outline -> Triple(Color.Transparent, c.text, c.border)
         TagStyle.Dashed -> Triple(Color.Transparent, c.text, null)
+        TagStyle.Muted -> Triple(Color.Transparent, c.textSecondary, null)
         TagStyle.Accent -> Triple(c.accent, c.onAccent, c.accent)
         TagStyle.Warning -> Triple(c.warning, c.onWarning, c.warning)
         TagStyle.Ink -> Triple(Color.Transparent, c.text, c.borderStrong)
@@ -87,7 +88,13 @@ fun Tag(text: String, modifier: Modifier = Modifier, style: TagStyle = TagStyle.
         modifier
             .height(if (large) sz.tagLarge else sz.tag)
             .background(fill)
-            .then(if (border != null) Modifier.border(sz.hairline, border) else Modifier.dashedBorder(sz.hairline, c.border, 3.dp, 2.dp))
+            .then(
+                when {
+                    border != null -> Modifier.border(sz.hairline, border)
+                    style == TagStyle.Muted -> Modifier.dashedBorder(sz.hairline, c.textSecondary, 3.dp, 2.dp)
+                    else -> Modifier.dashedBorder(sz.hairline, c.border, 3.dp, 2.dp)
+                }
+            )
             .padding(horizontal = if (large) 7.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) {

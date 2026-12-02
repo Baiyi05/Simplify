@@ -40,8 +40,12 @@ fun heroAmountStyle(amount: String): TextStyle = when {
  * it steps down further instead of overlapping what's beside it.
  */
 @Composable
-fun HeroAmount(amount: String, color: Color, modifier: Modifier = Modifier) {
-    val c = SimplifyTheme.colors
+fun HeroAmount(
+    amount: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    currencyColor: Color = SimplifyTheme.colors.text,
+) {
     val style = heroAmountStyle(amount)
     val description = stringResource(R.string.amount_spent_description, amount)
     Row(
@@ -51,7 +55,7 @@ fun HeroAmount(amount: String, color: Color, modifier: Modifier = Modifier) {
         Text(
             stringResource(R.string.currency_rm),
             style = SimplifyTheme.type.currency,
-            color = c.text,
+            color = currencyColor,
             modifier = Modifier.alignByBaseline().clearAndSetSemantics { },
         )
         BasicText(
@@ -114,5 +118,38 @@ fun SpentSummaryCard(
             }
         }
         Stamp(status.level, Modifier.align(Alignment.TopEnd).padding(end = stampInsetEnd, top = stampInsetTop))
+    }
+}
+
+/**
+ * First-run Summary receipt: "RM 0.00", budget NOT SET, and a Set budget button.
+ * No stamp: there is no budget to judge yet.
+ */
+@Composable
+fun EmptySummaryCard(
+    title: String,
+    amount: String,
+    budgetLabel: String,
+    notSetLabel: String,
+    setBudgetLabel: String,
+    onSetBudget: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = SimplifyTheme.colors
+    val s = SimplifyTheme.spacing
+    ReceiptCard(modifier) {
+        Text(title, style = SimplifyTheme.type.bodySmall, color = c.textSecondary)
+        HeroAmount(amount, c.heading, Modifier.padding(top = s.xs), currencyColor = c.textSecondary)
+        Row(
+            Modifier.fillMaxWidth().padding(top = s.xl),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(s.md),
+        ) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.md)) {
+                Text(budgetLabel, style = SimplifyTheme.type.bodySmall, color = c.text)
+                Tag(notSetLabel, style = TagStyle.Muted, large = true)
+            }
+            SecondaryButton(setBudgetLabel, onSetBudget)
+        }
     }
 }

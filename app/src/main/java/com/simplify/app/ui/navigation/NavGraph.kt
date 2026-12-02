@@ -1,0 +1,87 @@
+package com.simplify.app.ui.navigation
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.simplify.app.R
+import com.simplify.app.ui.components.BottomNavBar
+import com.simplify.app.ui.components.BottomNavItem
+import com.simplify.app.ui.screens.placeholder.ComingSoonScreen
+import com.simplify.app.ui.screens.settings.SettingsRoute
+import com.simplify.app.ui.screens.summary.SummaryActions
+import com.simplify.app.ui.screens.summary.SummaryRoute
+
+/** The five bottom-bar tabs, in order. */
+enum class Tab(val route: String, @StringRes val label: Int, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int) {
+    Summary("summary", R.string.tab_summary, R.drawable.ic_nav_summary, R.drawable.ic_nav_summary_selected),
+    Spending("spending", R.string.tab_spending, R.drawable.ic_nav_spending, R.drawable.ic_nav_spending_selected),
+    Add("add", R.string.tab_add, R.drawable.ic_nav_add, R.drawable.ic_nav_add_selected),
+    Ask("ask", R.string.tab_ask, R.drawable.ic_nav_ask, R.drawable.ic_nav_ask_selected),
+    Budget("budget", R.string.tab_budget, R.drawable.ic_nav_budget, R.drawable.ic_nav_budget_selected),
+}
+
+/** Screens pushed on top of a tab. */
+private object Routes {
+    const val SETTINGS = "settings"
+    const val LAST_WEEK = "last-week"
+    const val AUTOLOG_SETUP = "autolog-setup"
+}
+
+/** Switch tab the standard way: one copy of each tab, its scroll and state kept. */
+fun NavController.openTab(tab: Tab) = navigate(tab.route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+@Composable
+private fun MainBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    val items = Tab.entries.map { BottomNavItem(stringResource(it.label), it.icon, it.selectedIcon) }
+    BottomNavBar(items, selected.ordinal, { onSelect(Tab.entries[it]) })
+}
+
+@Composable
+fun SimplifyNavGraph() {
+    val nav = rememberNavController()
+    val bar: @Composable (Tab) -> Unit = { tab -> MainBottomBar(tab) { nav.openTab(it) } }
+
+    NavHost(navController = nav, startDestination = Tab.Summary.route) {
+        composable(Tab.Summary.route) {
+            SummaryRoute(
+                actions = SummaryActions(
+                    openSettings = { nav.navigate(Routes.SETTINGS) },
+                    openBudget = { nav.openTab(Tab.Budget) },
+                    openAsk = { nav.openTab(Tab.Ask) },
+                    openLastWeek = { nav.navigate(Routes.LAST_WEEK) },
+                    openAutoLogSetup = { nav.navigate(Routes.AUTOLOG_SETUP) },
+                    openImport = { nav.openTab(Tab.Add) },
+                ),
+                bottomBar = { bar(Tab.Summary) },
+            )
+        }
+        composable(Tab.Spending.route) { ComingSoonScreen(stringResource(R.string.tab_spending), "B", { bar(Tab.Spending) }) }
+        composable(Tab.Add.route) { ComingSoonScreen(stringResource(R.string.tab_add), "C", { bar(Tab.Add) }) }
+        composable(Tab.Ask.route) { ComingSoonScreen(stringResource(R.string.tab_ask), "D", { bar(Tab.Ask) }) }
+        composable(Tab.Budget.route) { ComingSoonScreen(stringResource(R.string.tab_budget), "E", { bar(Tab.Budget) }) }
+
+        composable(Routes.SETTINGS) {
+            SettingsRoute(
+                onBack = { nav.popBackStack() },
+                onScenarioShown = { nav.popBackStack(Tab.Summary.route, inclusive = false) },
+                bottomBar = { bar(Tab.Summary) },
+            )
+        }
+        composable(Routes.LAST_WEEK) {
+            ComingSoonScreen(stringResource(R.string.summary_last_week), "D", { bar(Tab.Summary) }, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.AUTOLOG_SETUP) {
+            ComingSoonScreen(stringResource(R.string.summary_turn_on_autolog), "C", { bar(Tab.Summary) }, onBack = { nav.popBackStack() })
+        }
+    }
+}

@@ -37,10 +37,12 @@ import com.simplify.app.R
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /** "**Saved RM 6.50** to Food & mamak." — bold lead, plain rest. */
-fun boldLead(lead: String, rest: String): AnnotatedString = buildAnnotatedString {
+fun boldLead(lead: String, rest: String = "", separator: String = " "): AnnotatedString = buildAnnotatedString {
     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead) }
-    append(" ")
-    append(rest)
+    if (rest.isNotEmpty()) {
+        append(separator)
+        append(rest)
+    }
 }
 
 /**

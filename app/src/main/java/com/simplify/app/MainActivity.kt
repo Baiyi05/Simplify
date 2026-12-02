@@ -7,21 +7,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import android.graphics.Color as AndroidColor
 import com.simplify.app.ui.theme.SimplifyTheme
-import com.simplify.app.ui.screens.gallery.GalleryScreen
+import com.simplify.app.ui.navigation.SimplifyNavGraph
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Light-only app: dark status-bar icons over cream, light icons over the green header
-        // are chosen per screen later; start with light icons for the green header.
+        // Light-only app. Each screen sets its status-bar icons (ScreenScaffold):
+        // light over the green header, dark over cream. Start with light (Summary).
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
         )
         setContent {
             SimplifyTheme {
-                // Step 2: component gallery. Replaced by the NavGraph in step 3.
-                GalleryScreen()
+                SimplifyNavGraph()
             }
         }
     }
