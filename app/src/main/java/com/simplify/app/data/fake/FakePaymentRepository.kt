@@ -23,6 +23,18 @@ object FakePaymentRepository {
 
     fun get(id: Long): Payment? = _payments.value.firstOrNull { it.id == id }
 
+    /** Settings › Delete all my data, and a fresh Google sign-in: nothing kept. */
+    fun clearAll() {
+        _payments.value = emptyList()
+        rules.clear()
+    }
+
+    /** "Try the demo account": the 46 sample payments again. */
+    fun resetDemo() {
+        _payments.value = (FakePayments.november + FakePayments.earlier).sortedByDescending { it.time }
+        rules.clear()
+    }
+
     fun categoryRuleFor(merchant: String): Category? = rules[merchant.lowercase()]
 
     /** Other payments from the same merchant that are not already in [category]. */

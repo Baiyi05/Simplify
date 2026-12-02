@@ -89,6 +89,16 @@ object FakeSummaryData {
         if (scenario == DemoScenario.FirstRun) emptyList()
         else listOf(currentMonth, october.month, september.month)
 
+    /**
+     * The demo account's current month follows the Budget screen (monthly budget and
+     * limits); the other demo states and past months keep their fixed numbers.
+     */
+    fun summary(scenario: DemoScenario, month: YearMonth, budget: Budget): MonthSummary? =
+        summary(scenario, month)?.let { s ->
+            if (scenario != DemoScenario.OnTrack || month != currentMonth) s
+            else s.copy(budgetSen = budget.monthlySen, categories = s.categories.map { it.copy(limitSen = budget.limits.getValue(it.category)) })
+        }
+
     fun summary(scenario: DemoScenario, month: YearMonth): MonthSummary? = when {
         scenario == DemoScenario.FirstRun -> null
         month == october.month -> october

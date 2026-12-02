@@ -20,7 +20,7 @@ import java.math.BigDecimal
 import java.time.OffsetDateTime
 
 data class AddUiState(
-    val autoLogOn: Boolean = FakeLogStatus.AUTO_LOG_ON,
+    val autoLogOn: Boolean = FakeLogStatus.autoLogOn.value,
     val caught: Int = FakeLogStatus.CAUGHT,
     val lastCaughtMinutes: Int = FakeLogStatus.LAST_CAUGHT_MINUTES_AGO,
     val widgetAdded: Boolean = FakeLogStatus.WIDGET_ADDED,

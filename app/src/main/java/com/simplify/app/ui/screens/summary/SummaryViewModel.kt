@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.demo.DemoScenario
 import com.simplify.app.data.demo.DemoScenarioStore
+import com.simplify.app.data.fake.Budget
+import com.simplify.app.data.fake.FakeBudgetStore
 import com.simplify.app.data.fake.FakeSummaryData
 import com.simplify.app.data.fake.MonthSummary
 import com.simplify.app.data.model.Category
@@ -86,11 +88,11 @@ class SummaryViewModel : ViewModel() {
     private val selectedMonth = MutableStateFlow(FakeSummaryData.currentMonth)
 
     val state: StateFlow<SummaryUiState> =
-        combine(DemoScenarioStore.scenario, selectedMonth, SummaryStateFactory::build)
+        combine(DemoScenarioStore.scenario, selectedMonth, FakeBudgetStore.budget, SummaryStateFactory::build)
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(5_000),
-                SummaryStateFactory.build(DemoScenarioStore.scenario.value, selectedMonth.value),
+                SummaryStateFactory.build(DemoScenarioStore.scenario.value, selectedMonth.value, FakeBudgetStore.budget.value),
             )
 
     fun selectMonth(month: YearMonth) {
@@ -100,11 +102,11 @@ class SummaryViewModel : ViewModel() {
 
 /** Turns month data into what the Summary shows. Pure, so it is unit-tested. */
 object SummaryStateFactory {
-    fun build(scenario: DemoScenario, month: YearMonth): SummaryUiState {
+    fun build(scenario: DemoScenario, month: YearMonth, budget: Budget = Budget()): SummaryUiState {
         val today = FakeSummaryData.today
         val current = FakeSummaryData.currentMonth
         val headerMonth = current.format(SHORT).uppercase(Locale.ENGLISH)
-        val summary = FakeSummaryData.summary(scenario, month)
+        val summary = FakeSummaryData.summary(scenario, month, budget)
             ?: return SummaryUiState.FirstRun("$scenario-$month", headerMonth, current.format(LONG), current.format(NAME))
 
         val isCurrent = month == current
