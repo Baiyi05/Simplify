@@ -105,7 +105,8 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
                     s.copy(
                         reading = false,
                         noAmountFound = "amount" in r.missing,
-                        amount = if (Field.Amount in touched || r.amount == null) s.amount else Money.format(BigDecimal(r.amount).movePointRight(2).toLong()),
+                        amount = if (Field.Amount in touched) s.amount
+                        else r.amount?.let { Money.format(BigDecimal(it.toString()).movePointRight(2).toLong()) }.orEmpty(),
                         merchant = if (Field.Merchant in touched) s.merchant else r.merchant ?: s.merchant,
                         time = if (Field.Time in touched) s.time else time,
                         dateChoice = if (Field.Time in touched) s.dateChoice else choiceFor(time),

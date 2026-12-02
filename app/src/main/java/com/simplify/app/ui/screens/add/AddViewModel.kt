@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
+import com.simplify.app.data.ai.AiDates
+import com.simplify.app.data.ai.AiUploads
 import com.simplify.app.data.fake.FakeLogStatus
 import com.simplify.app.data.model.Category
 import com.simplify.app.util.OneShotEvents
@@ -17,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.math.BigDecimal
-import java.time.OffsetDateTime
+import java.io.IOException
 
 data class AddUiState(
     val autoLogOn: Boolean = FakeLogStatus.AUTO_LOG_ON,
@@ -58,18 +60,26 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
             val resolver = getApplication<Application>().contentResolver
             val name = withContext(Dispatchers.IO) { displayName(uri) }
             try {
-                val bytes = withContext(Dispatchers.IO) { resolver.openInputStream(uri)?.use { it.readBytes() } } ?: ByteArray(0)
+                val bytes = withContext(Dispatchers.IO) { resolver.openInputStream(uri)?.use { AiUploads.read(it) } } ?: ByteArray(0)
                 val r = AiApiProvider.api.parseReceipt(bytes, name)
                 QuickAddPrefill.set(
                     QuickAddPrefill.Prefill(
                         merchant = Privacy.cleanMerchant(r.merchant.orEmpty()),
                         amountSen = r.amount?.let { BigDecimal(it.toString()).movePointRight(2).toLong() },
                         category = r.category?.let { c -> Category.entries.firstOrNull { it.name == c } },
-                        time = r.date?.let { runCatching { OffsetDateTime.parse(it).toLocalDateTime() }.getOrNull() },
+                        time = r.date?.let(AiDates::receiptTime),
                     )
                 )
                 events.send(AddEvent.OpenQuickAdd)
             } catch (e: AiException) {
+                ImportSession.failedFile = name
+                ImportSession.failedKind = ImportSession.Kind.Screenshot
+                events.send(AddEvent.OpenFailed)
+            } catch (e: IOException) {
+                ImportSession.failedFile = name
+                ImportSession.failedKind = ImportSession.Kind.Screenshot
+                events.send(AddEvent.OpenFailed)
+            } catch (e: SecurityException) {
                 ImportSession.failedFile = name
                 ImportSession.failedKind = ImportSession.Kind.Screenshot
                 events.send(AddEvent.OpenFailed)

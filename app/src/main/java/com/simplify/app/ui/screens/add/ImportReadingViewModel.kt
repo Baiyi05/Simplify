@@ -8,11 +8,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
+import com.simplify.app.data.ai.AiUploads
 import com.simplify.app.data.fake.FakePaymentRepository
 import com.simplify.app.ui.components.StepState
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,7 +67,7 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(fileName = name) }
 
         // 1. Read the pages (on the phone).
-        var pdf: ByteArray? = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
+        var pdf: ByteArray? = withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(uri)?.use { AiUploads.read(it) } }.getOrNull() }
         val pages = withContext(Dispatchers.IO) {
             runCatching { resolver.openFileDescriptor(uri, "r")?.use { PdfRenderer(it).use { r -> r.pageCount } } }.getOrNull()
         }
@@ -76,7 +78,8 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
         // 2. Find transactions (Simplify AI). Percent creeps towards 80 while waiting.
         _state.update { it.copy(current = ReadStep.Find) }
         val response = try {
-            viewModelScope.async { AiApiProvider.api.parseStatement(pdf!!, name) }.let { call ->
+            coroutineScope {
+                val call = async { AiApiProvider.api.parseStatement(pdf!!, name) }
                 while (call.isActive) {
                     delay(120)
                     _state.update { it.copy(percent = (it.percent + maxOf(1, (80 - it.percent) / 8)).coerceAtMost(80)) }

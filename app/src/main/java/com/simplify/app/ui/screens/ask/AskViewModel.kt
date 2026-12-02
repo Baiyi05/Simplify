@@ -8,6 +8,7 @@ import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.AiRequestBuilder
 import com.simplify.app.data.ai.AskResponse
 import com.simplify.app.data.ai.FakeAiAnswers
+import com.simplify.app.data.ai.FakeAiApi
 import com.simplify.app.data.fake.FakePaymentRepository
 import com.simplify.app.data.fake.FakeSummaryData
 import com.simplify.app.ui.components.TableRow
@@ -59,6 +60,10 @@ class AskViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
 
     private val _state = MutableStateFlow(AskUiState(seed()))
     val state: StateFlow<AskUiState> = _state.asStateFlow()
+
+    init {
+        if (ai !is FakeAiApi) send("Where did my money go this month?")
+    }
 
     fun onInput(v: String) = _state.update { it.copy(input = v) }
 
@@ -115,6 +120,7 @@ class AskViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
      * conversation in the database instead.
      */
     private fun seed(): List<ChatItem> {
+        if (ai !is FakeAiApi) return emptyList()
         val q = "Where did my money go this month?"
         val req = AiRequestBuilder.ask(q, FakePaymentRepository.payments.value, FakeSummaryData.today, FakeSummaryData.BUDGET, FakeSummaryData::limitFor)
         val day = FakeSummaryData.today.format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH)
