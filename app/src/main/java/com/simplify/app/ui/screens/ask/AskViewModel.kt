@@ -7,8 +7,6 @@ import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.AiRequestBuilder
 import com.simplify.app.data.ai.AskResponse
-import com.simplify.app.data.ai.FakeAiAnswers
-import com.simplify.app.data.ai.FakeAiApi
 import com.simplify.app.data.repo.AccountRepository
 import com.simplify.app.data.repo.Accounts
 import com.simplify.app.ui.components.TableRow
@@ -28,6 +26,8 @@ import java.util.Locale
 sealed interface ChatItem {
     val key: String
 
+    /** The opening card: what Ask AI is for. Nothing has been sent yet. */
+    data class Intro(override val key: String) : ChatItem
     data class Stamp(override val key: String, val text: String) : ChatItem
     data class Question(override val key: String, val text: String) : ChatItem
     data class Answer(
@@ -45,7 +45,12 @@ sealed interface ChatItem {
     data class Failed(override val key: String, val question: String) : ChatItem
 }
 
-data class AskUiState(val items: List<ChatItem>, val input: String = "") {
+data class AskUiState(
+    val items: List<ChatItem>,
+    val input: String = "",
+    /** False on a new account: the intro says to add payments first. */
+    val hasPayments: Boolean = true,
+) {
     val busy: Boolean get() = items.any { it is ChatItem.Waiting }
 }
 
@@ -61,11 +66,12 @@ class AskViewModel(
     private var nextKey = 0
     private fun key() = "k${nextKey++}"
 
-    private val _state = MutableStateFlow(AskUiState(seed()))
+    /** Opens on the intro only: Simplify AI is called when the user sends or taps a chip, never on open. */
+    private val _state = MutableStateFlow(AskUiState(listOf(ChatItem.Intro(key())), hasPayments = repo.payments.value.isNotEmpty()))
     val state: StateFlow<AskUiState> = _state.asStateFlow()
 
     init {
-        if (ai !is FakeAiApi) send("Where did my money go this month?")
+        viewModelScope.launch { repo.payments.collect { p -> _state.update { it.copy(hasPayments = p.isNotEmpty()) } } }
     }
 
     fun onInput(v: String) = _state.update { it.copy(input = v) }
@@ -116,22 +122,6 @@ class AskViewModel(
         basedOn = r.based_on,
         monthName = repo.currentMonth().month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH),
     )
-
-    /**
-     * The design's opening exchange, so the tab isn't empty in the demo. Step 4 keeps the real
-     * conversation in the database instead.
-     */
-    private fun seed(): List<ChatItem> {
-        if (ai !is FakeAiApi) return emptyList()
-        val q = "Where did my money go this month?"
-        val req = request(q)
-        val day = repo.today().format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH)
-        return listOf(
-            ChatItem.Stamp(key(), "$day │ 09:41"),
-            ChatItem.Question(key(), q),
-            answer(FakeAiAnswers.ask(req), "09:41"),
-        )
-    }
 
     /** The account's payments and this month's budget, as they are now. */
     private fun request(q: String): com.simplify.app.data.ai.AskRequest {

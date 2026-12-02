@@ -306,6 +306,9 @@
     <string name="ask_error_lead">Couldn’t reach Simplify AI.</string>
     <string name="ask_error_rest">Your question is kept. Check your connection, then try again.</string>
     <string name="ask_retry">Retry</string>
+    <string name="ask_intro_lead">Ask about your money.</string>
+    <string name="ask_intro_rest">Tap a question below or type your own. Simplify AI only sees your payments when you send one.</string>
+    <string name="ask_intro_empty_rest">No payments yet. Add one or import a TNG statement, then ask about them.</string>
 
     <!-- Last week -->
     <string name="week_title">Last week</string>

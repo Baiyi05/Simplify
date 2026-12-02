@@ -39,6 +39,7 @@ import com.simplify.app.ui.components.UserBubble
 import com.simplify.app.ui.components.WarningCallout
 import com.simplify.app.ui.components.aiAnswerText
 import com.simplify.app.ui.components.boldLead
+import com.simplify.app.ui.components.NoteBox
 import com.simplify.app.ui.theme.SimplifyTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -99,6 +100,15 @@ fun AskRoute(
         items(s.items, key = { it.key }) { item ->
             Box(Modifier.fillMaxWidth().padding(top = if (item is ChatItem.Stamp) 14.dp else 10.dp)) {
                 when (item) {
+                    is ChatItem.Intro -> NoteBox(Modifier.fillMaxWidth()) {
+                        Text(
+                            boldLead(
+                                stringResource(R.string.ask_intro_lead),
+                                stringResource(if (s.hasPayments) R.string.ask_intro_rest else R.string.ask_intro_empty_rest),
+                            ),
+                            style = t.body, color = c.text,
+                        )
+                    }
                     is ChatItem.Stamp -> Text(
                         item.text, style = t.amountSmall.copy(fontWeight = t.meta.fontWeight), color = c.textSecondary,
                         modifier = Modifier.align(Alignment.Center),
