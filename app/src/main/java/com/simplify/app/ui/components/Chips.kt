@@ -2,8 +2,6 @@ package com.simplify.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -12,28 +10,29 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.simplify.app.data.model.Category
 import com.simplify.app.ui.theme.SimplifyTheme
-import com.simplify.app.ui.theme.hardShadow
 
 /**
  * Pick-one chip (Spending filters, Quick-add category).
- * Unselected: sand + green border + 2dp shadow. Selected: mustard, bold,
- * shadow gone and moved 2dp — same as pressed.
+ * Unselected: sand + green border + 2dp shadow. Selected: mustard, shadow gone and
+ * moved 2dp — same as pressed.
+ *
+ * The label keeps the same weight in both states and stays on one line; on a narrow
+ * screen it steps down in size rather than wrapping ("Transpor / t").
  */
 @Composable
 fun SelectChip(
@@ -45,15 +44,14 @@ fun SelectChip(
     minHeight: Dp = SimplifyTheme.sizes.touchTarget,
 ) {
     val c = SimplifyTheme.colors
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val style = SimplifyTheme.type.buttonSecondary
     Row(
         modifier
             .heightIn(min = minHeight)
-            .hardShadow(SimplifyTheme.shadows.small, pressed = selected || pressed, pressOffset = SimplifyTheme.shadows.pressOffset)
+            .pressableHardShadow(SimplifyTheme.shadows.small, selected = selected)
             .background(if (selected) c.accent else c.chip)
             .border(SimplifyTheme.sizes.border, c.border)
-            .selectable(selected, interactionSource = source, indication = null, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, interactionSource = null, indication = null, role = Role.RadioButton, onClick = onClick)
             .padding(start = 8.dp, end = if (category != null) 10.dp else 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (category == null) Alignment.CenterHorizontally else Alignment.Start),
@@ -61,17 +59,17 @@ fun SelectChip(
         if (category != null) {
             Icon(painterResource(category.iconRes), null, Modifier.size(20.dp), tint = category.colors.content)
         }
-        Text(
+        BasicText(
             label,
-            style = SimplifyTheme.type.buttonSecondary.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold),
-            color = c.heading,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            style = style.copy(color = c.heading),
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
         )
     }
 }
 
-enum class TagStyle { Outline, Dashed, Accent, Warning, Ink }
+enum class TagStyle { Outline, Positive, Dashed, Muted, Accent, Warning, Ink }
 
 /** Small UPPERCASE status pill ("NOW", "DONE", "92% USED", "LIMIT REACHED"). Not tappable, no shadow. */
 @Composable
@@ -80,7 +78,9 @@ fun Tag(text: String, modifier: Modifier = Modifier, style: TagStyle = TagStyle.
     val sz = SimplifyTheme.sizes
     val (fill, ink, border) = when (style) {
         TagStyle.Outline -> Triple(Color.Transparent, c.text, c.border)
+        TagStyle.Positive -> Triple(Color.Transparent, c.heading, c.border) // "ON", "ADDED", "DONE"
         TagStyle.Dashed -> Triple(Color.Transparent, c.text, null)
+        TagStyle.Muted -> Triple(Color.Transparent, c.textSecondary, null)
         TagStyle.Accent -> Triple(c.accent, c.onAccent, c.accent)
         TagStyle.Warning -> Triple(c.warning, c.onWarning, c.warning)
         TagStyle.Ink -> Triple(Color.Transparent, c.text, c.borderStrong)
@@ -89,7 +89,13 @@ fun Tag(text: String, modifier: Modifier = Modifier, style: TagStyle = TagStyle.
         modifier
             .height(if (large) sz.tagLarge else sz.tag)
             .background(fill)
-            .then(if (border != null) Modifier.border(sz.hairline, border) else Modifier.dashedBorder(sz.hairline, c.border, 3.dp, 2.dp))
+            .then(
+                when {
+                    border != null -> Modifier.border(sz.hairline, border)
+                    style == TagStyle.Muted -> Modifier.dashedBorder(sz.hairline, c.textSecondary, 3.dp, 2.dp)
+                    else -> Modifier.dashedBorder(sz.hairline, c.border, 3.dp, 2.dp)
+                }
+            )
             .padding(horizontal = if (large) 7.dp else 6.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -24,7 +24,7 @@ enum class BudgetLevel(@StringRes val label: Int, @StringRes val stampText: Int)
 @Immutable
 data class BudgetStatus(
     val level: BudgetLevel,
-    /** Whole percent to show. Never says "100%" unless exactly at the limit. */
+    /** Whole percent to show, always consistent with [level]. "100%" only when exactly at the limit. */
     val percent: Int,
     /** How much of the bar to fill, 0f..1f. */
     val barFraction: Float,
@@ -46,10 +46,14 @@ fun budgetStatus(spentSen: Long, limitSen: Long): BudgetStatus {
         else -> BudgetLevel.OnTrack
     }
     val exact = spentSen * 100.0 / limitSen
+    // Rounded like the design ("98.7 %" → 99 %), but clamped so the number never
+    // contradicts the state: on track ≤ 79, near 80–99, exactly 100, over ≥ 101.
+    val rounded = kotlin.math.round(exact).toInt()
     val percent = when (level) {
-        BudgetLevel.Over -> kotlin.math.ceil(exact).toInt()          // 100.4 % → 101 %
+        BudgetLevel.OnTrack -> rounded.coerceAtMost(79)
+        BudgetLevel.NearLimit -> rounded.coerceIn(80, 99)
         BudgetLevel.LimitReached -> 100
-        else -> kotlin.math.floor(exact).toInt().coerceAtMost(99)    // 99.9 % → 99 %
+        BudgetLevel.Over -> rounded.coerceAtLeast(101)
     }
     return BudgetStatus(level, percent, (spentSen.toFloat() / limitSen).coerceIn(0f, 1f))
 }
@@ -59,6 +63,10 @@ fun SimplifyColors.budgetBar(level: BudgetLevel): Color = when (level) {
     BudgetLevel.NearLimit -> budgetNear
     BudgetLevel.LimitReached, BudgetLevel.Over -> budgetOver
 }
+
+/** The big bar on the Summary receipt: green while on track, then mustard / red like the rest. */
+fun SimplifyColors.summaryBar(level: BudgetLevel): Color =
+    if (level == BudgetLevel.OnTrack) budgetOkSummary else budgetBar(level)
 
 fun SimplifyColors.stamp(level: BudgetLevel): StampColors = when (level) {
     BudgetLevel.OnTrack -> stampOnTrack

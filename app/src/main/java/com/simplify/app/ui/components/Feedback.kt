@@ -37,10 +37,12 @@ import com.simplify.app.R
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /** "**Saved RM 6.50** to Food & mamak." — bold lead, plain rest. */
-fun boldLead(lead: String, rest: String): AnnotatedString = buildAnnotatedString {
+fun boldLead(lead: String, rest: String = "", separator: String = " "): AnnotatedString = buildAnnotatedString {
     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead) }
-    append(" ")
-    append(rest)
+    if (rest.isNotEmpty()) {
+        append(separator)
+        append(rest)
+    }
 }
 
 /**
@@ -112,7 +114,8 @@ fun WarningCallout(
             modifier = Modifier.weight(1f).padding(horizontal = SimplifyTheme.spacing.xl, vertical = SimplifyTheme.spacing.lg),
         )
         if (actionLabel != null && onAction != null) {
-            SecondaryButton(actionLabel, onAction, Modifier.padding(end = SimplifyTheme.spacing.sm))
+            // Inset on every side, with room right and below for the 2dp shadow.
+            SecondaryButton(actionLabel, onAction, Modifier.padding(start = 4.dp, top = 6.dp, end = 8.dp, bottom = 8.dp))
         }
     }
 }

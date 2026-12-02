@@ -1,0 +1,188 @@
+package com.simplify.app.ui.screens.spending
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.simplify.app.data.ai.AiApi
+import com.simplify.app.data.ai.AiApiProvider
+import com.simplify.app.data.ai.AiException
+import com.simplify.app.data.ai.QuickAddRequest
+import com.simplify.app.data.fake.FakePaymentRepository
+import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.model.Category
+import com.simplify.app.data.model.Payment
+import com.simplify.app.data.model.PaymentSource
+import com.simplify.app.ui.screens.add.QuickAddPrefill
+import com.simplify.app.util.Money
+import com.simplify.app.util.OneShotEvents
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+
+enum class DateChoice { Today, Yesterday, Picked }
+
+private enum class Field { Amount, Merchant, Time, Note, Category }
+
+data class QuickAddUiState(
+    val text: String = "",
+    val reading: Boolean = false,
+    /** The AI read the text but found no amount: red notice, REQUIRED tag, red field. */
+    val noAmountFound: Boolean = false,
+    val readFailed: Boolean = false,
+    val amount: String = "",
+    val merchant: String = "",
+    val time: LocalDateTime = QuickAddViewModel.now(),
+    val dateChoice: DateChoice = DateChoice.Today,
+    /** Words the time was guessed from ("this morning"), or null. */
+    val guessedFrom: String? = null,
+    val note: String = "",
+    val category: Category = Category.Food,
+) {
+    val amountSen: Long? = parseSen(amount)
+    val canSave: Boolean = amountSen != null && amountSen > 0
+    val showAmountError: Boolean = noAmountFound && amountSen == null
+}
+
+/** "6.5" → 650 sen; anything that isn't a plain positive amount → null. */
+fun parseSen(text: String): Long? {
+    val t = text.trim().removePrefix("RM").removePrefix("rm").trim().replace(",", "")
+    if (!Regex("""\d{1,6}(\.\d{0,2})?""").matches(t)) return null
+    return BigDecimal(t).movePointRight(2).toLong().takeIf { it > 0 }
+}
+
+class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
+    private val _state = MutableStateFlow(QuickAddUiState())
+    val state: StateFlow<QuickAddUiState> = _state.asStateFlow()
+
+    /** One-shot "saved, leave this screen" signal. */
+    val done = OneShotEvents<Unit>()
+    private var finished = false
+
+    /** Fields the user changed by hand; the AI never overwrites these. */
+    private val touched = mutableSetOf<Field>()
+    private var readJob: Job? = null
+    private var source = PaymentSource.Manual
+
+    init {
+        // Opened from "Choose screenshot": start from what the AI read off the receipt.
+        QuickAddPrefill.take()?.let { p ->
+            source = PaymentSource.Screenshot
+            touched += listOf(Field.Merchant, Field.Category, Field.Time) + if (p.amountSen != null) listOf(Field.Amount) else emptyList()
+            _state.update { s ->
+                s.copy(
+                    merchant = p.merchant,
+                    amount = p.amountSen?.let { Money.format(it) } ?: "",
+                    noAmountFound = p.amountSen == null,
+                    category = p.category ?: s.category,
+                    time = p.time ?: s.time,
+                    dateChoice = p.time?.let { choiceFor(it) } ?: s.dateChoice,
+                )
+            }
+        }
+    }
+
+    fun onText(text: String) {
+        _state.update { it.copy(text = text) }
+        readJob?.cancel()
+        if (text.isBlank()) {
+            _state.update { it.copy(reading = false, noAmountFound = false, readFailed = false, guessedFrom = null) }
+            return
+        }
+        readJob = viewModelScope.launch {
+            delay(600) // wait until typing pauses
+            _state.update { it.copy(reading = true, readFailed = false) }
+            try {
+                val r = ai.quickAdd(QuickAddRequest(text, now().atOffset(MYT).toString()))
+                _state.update { s ->
+                    val time = r.`when`?.let { OffsetDateTime.parse(it).toLocalDateTime() } ?: s.time
+                    s.copy(
+                        reading = false,
+                        noAmountFound = "amount" in r.missing,
+                        amount = if (Field.Amount in touched || r.amount == null) s.amount else Money.format(BigDecimal(r.amount).movePointRight(2).toLong()),
+                        merchant = if (Field.Merchant in touched) s.merchant else r.merchant ?: s.merchant,
+                        time = if (Field.Time in touched) s.time else time,
+                        dateChoice = if (Field.Time in touched) s.dateChoice else choiceFor(time),
+                        guessedFrom = if (Field.Time in touched) null else guessedPhrase(text),
+                        note = if (Field.Note in touched) s.note else r.note ?: s.note,
+                        category = if (Field.Category in touched) s.category
+                        else r.category?.let { name -> Category.entries.firstOrNull { it.name == name } } ?: s.category,
+                    )
+                }
+            } catch (e: AiException) {
+                _state.update { it.copy(reading = false, readFailed = true) }
+            }
+        }
+    }
+
+    fun onAmount(v: String) { touched += Field.Amount; _state.update { it.copy(amount = v) } }
+    fun onMerchant(v: String) { touched += Field.Merchant; _state.update { it.copy(merchant = v) } }
+    fun onNote(v: String) { touched += Field.Note; _state.update { it.copy(note = v) } }
+    fun onCategory(c: Category) { touched += Field.Category; _state.update { it.copy(category = c) } }
+
+    fun onDateChoice(choice: DateChoice) {
+        touched += Field.Time
+        val today = now().toLocalDate()
+        _state.update {
+            when (choice) {
+                DateChoice.Today -> it.copy(dateChoice = choice, time = today.atTime(it.time.toLocalTime()), guessedFrom = null)
+                DateChoice.Yesterday -> it.copy(dateChoice = choice, time = today.minusDays(1).atTime(it.time.toLocalTime()), guessedFrom = null)
+                DateChoice.Picked -> it.copy(dateChoice = choice)
+            }
+        }
+    }
+
+    fun onPicked(time: LocalDateTime) {
+        touched += Field.Time
+        _state.update { it.copy(time = time, dateChoice = choiceFor(time), guessedFrom = null) }
+    }
+
+    /**
+     * Saves and tells the Spending list to show "Saved RM 6.50 to Food & mamak.", then
+     * sends [done] once. A second tap (double tap, or tap during the exit) does nothing.
+     */
+    fun save() {
+        if (finished) return
+        val s = _state.value
+        val sen = s.amountSen ?: return
+        finished = true
+        val undo = FakePaymentRepository.add(
+            Payment(
+                id = 0,
+                merchant = s.merchant.trim().ifBlank { s.note.trim().ifBlank { "Payment" } },
+                amountSen = sen,
+                category = s.category,
+                time = s.time,
+                note = s.note.trim(),
+                source = source,
+            )
+        )
+        SpendingToasts.saved(Money.format(sen), s.category, undo)
+        done.send(Unit)
+    }
+
+    private fun choiceFor(t: LocalDateTime): DateChoice {
+        val today = now().toLocalDate()
+        return when (t.toLocalDate()) {
+            today -> DateChoice.Today
+            today.minusDays(1) -> DateChoice.Yesterday
+            else -> DateChoice.Picked
+        }
+    }
+
+    companion object {
+        private val MYT: ZoneOffset = ZoneOffset.ofHours(8)
+        private val PHRASES = listOf("this morning", "this afternoon", "this evening", "tonight", "last night", "yesterday", "breakfast", "lunch", "dinner")
+
+        /** Demo clock: the design's "now" (24 Nov 2026, 12:30). Step 4 uses the real clock. */
+        fun now(): LocalDateTime = FakeSummaryData.today.atTime(12, 30)
+
+        fun guessedPhrase(text: String): String? = PHRASES.firstOrNull { text.contains(it, ignoreCase = true) }
+    }
+}

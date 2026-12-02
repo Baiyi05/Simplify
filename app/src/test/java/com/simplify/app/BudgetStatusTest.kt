@@ -22,6 +22,13 @@ class BudgetStatusTest {
     @Test fun oneSenOver_isOver_andNeverShows100() = check(120_001, BudgetLevel.Over, 101)
     @Test fun wellOver_isOver() = check(141_600, BudgetLevel.Over, 118)
 
+    @Test fun roundsLikeTheDesign() =
+        assertEquals(99, budgetStatus(14_800, 15_000).percent) // RM 148 of 150 = 98.7 % → 99 %
+    @Test fun nearLimitNeverShows100() =
+        assertEquals(99, budgetStatus(149_990, 150_000).percent)
+    @Test fun onTrackNeverShows80() =
+        assertEquals(79, budgetStatus(119_499, 150_000).percent) // 79.67 %
+
     @Test fun barIsFullWhenOver() = assertEquals(1f, budgetStatus(141_600, limit).barFraction)
     @Test fun noLimit_withSpend_isOver() = assertEquals(BudgetLevel.Over, budgetStatus(100, 0).level)
     @Test fun noLimit_noSpend_isOnTrack() = assertEquals(BudgetLevel.OnTrack, budgetStatus(0, 0).level)

@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
@@ -26,7 +31,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.core.view.WindowCompat
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,6 +59,8 @@ fun ScreenScaffold(
     statusBarOnGreen: Boolean = false,
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+    toast: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     StatusBarIcons(light = statusBarOnGreen)
@@ -58,21 +69,68 @@ fun ScreenScaffold(
         modifier = modifier,
         topBar = topBar,
         bottomBar = bottomBar,
+        snackbarHost = { ToastHost(toast) },
         containerColor = colors.background,
         contentColor = colors.text,
     ) { inner ->
-        ScrollingBody(inner, content)
+        ScrollingBody(inner, scrollState, content)
     }
 }
 
+/**
+ * [ScreenScaffold] for long lists (Spending): same insets and clipping, but the body is
+ * a LazyColumn so only the rows on screen are composed.
+ */
 @Composable
-private fun ScrollingBody(inner: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
+fun LazyScreenScaffold(
+    modifier: Modifier = Modifier,
+    statusBarOnGreen: Boolean = false,
+    topBar: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    toast: @Composable () -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
+    StatusBarIcons(light = statusBarOnGreen)
+    val colors = SimplifyTheme.colors
+    Scaffold(
+        modifier = modifier,
+        topBar = topBar,
+        bottomBar = bottomBar,
+        snackbarHost = { ToastHost(toast) },
+        containerColor = colors.background,
+        contentColor = colors.text,
+    ) { inner ->
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .padding(top = inner.calculateTopPadding())
+                .consumeWindowInsets(inner),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = SimplifyTheme.spacing.screenGutter,
+                end = SimplifyTheme.spacing.screenGutter,
+                bottom = inner.calculateBottomPadding() + SimplifyTheme.spacing.xl,
+            ),
+            content = content,
+        )
+    }
+}
+
+/** Toasts float 16dp in from the sides, just above the bottom bar. */
+@Composable
+private fun ToastHost(toast: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = SimplifyTheme.spacing.screenGutter, vertical = SimplifyTheme.spacing.xs)) { toast() }
+}
+
+@Composable
+private fun ScrollingBody(inner: PaddingValues, scrollState: ScrollState, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
             .padding(top = inner.calculateTopPadding())   // outside the scroll: clips below status bar
             .consumeWindowInsets(inner)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(bottom = inner.calculateBottomPadding()) // inside the scroll
             .padding(horizontal = SimplifyTheme.spacing.screenGutter),
         content = content,
@@ -82,6 +140,8 @@ private fun ScrollingBody(inner: PaddingValues, content: @Composable ColumnScope
 /**
  * Green brand bar (Summary-style): SIMPLIFY on the left, [trailing] on the right,
  * checker strip underneath. The green runs up behind the status bar.
+ * [trailing] gets only the width left after the wordmark and a 12dp gap; put
+ * text there as [BrandMeta] so it shrinks instead of touching the logo.
  * Opaque and drawn above the scrolling body, so nothing shows through the strip.
  */
 @Composable
@@ -96,18 +156,33 @@ fun BrandTopBar(modifier: Modifier = Modifier, trailing: @Composable () -> Unit 
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = spacing.screenGutter, end = spacing.screenGutter, top = spacing.xl, bottom = spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(spacing.xl),
         ) {
             Text(
                 stringResource(R.string.brand_wordmark),
                 style = SimplifyTheme.type.wordmark,
                 color = colors.onHeader,
+                maxLines = 1,
                 modifier = Modifier.semantics { heading() },
             )
-            trailing()
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { trailing() }
         }
         CheckerStrip()
     }
+}
+
+/** One line of mono text for [BrandTopBar]; steps down in size (to 9sp) rather than wrap or overlap. */
+@Composable
+fun BrandMeta(text: String, modifier: Modifier = Modifier) {
+    val style = SimplifyTheme.type.amountSmall
+    BasicText(
+        text,
+        modifier = modifier,
+        style = style.copy(color = SimplifyTheme.colors.onHeader),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+    )
 }
 
 /** Welcome header: big centred wordmark, kicker line, checker strip. */
