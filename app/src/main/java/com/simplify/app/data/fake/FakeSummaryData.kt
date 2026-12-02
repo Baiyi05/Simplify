@@ -68,16 +68,18 @@ object FakeSummaryData {
         Category.Shopping to 15_000, Category.Bills to 14_000, Category.Other to 14_000,
     )
 
-    // Earlier months for the Month picker (not in the design; plausible fillers).
+    // Earlier months for the Month picker (not in the design; fillers chosen to differ):
+    // October is a calm month (60 % used, no category over 80 %); September sits in
+    // between (84 %, near the limit, Bills at its limit).
     private val october = month(
-        currentMonth.minusMonths(1), 52, null, false,
-        Category.Food to 38_000, Category.Transport to 19_000, Category.Bills to 15_000,
-        Category.Shopping to 12_000, Category.Toll to 10_000, Category.Other to 14_730,
+        currentMonth.minusMonths(1), 38, null, false,
+        Category.Food to 28_000, Category.Transport to 13_000, Category.Bills to 10_000,
+        Category.Shopping to 7_500, Category.Other to 7_500, Category.Toll to 6_000,
     )
     private val september = month(
-        currentMonth.minusMonths(2), 44, null, false,
-        Category.Food to 35_000, Category.Transport to 16_000, Category.Bills to 15_000,
-        Category.Shopping to 9_000, Category.Toll to 8_500, Category.Other to 6_000,
+        currentMonth.minusMonths(2), 49, null, false,
+        Category.Food to 35_200, Category.Other to 16_600, Category.Transport to 15_000,
+        Category.Bills to 15_000, Category.Shopping to 10_000, Category.Toll to 9_000,
     )
 
     /** Months that have payments, newest first. Empty on first run. */

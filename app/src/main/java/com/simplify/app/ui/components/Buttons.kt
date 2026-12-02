@@ -110,7 +110,7 @@ fun HardShadowButton(
     ) {
         if (icon != null) Icon(painterResource(icon), null, Modifier.size(sz.icon), tint = content)
         Text(
-            if (look.uppercase) text.uppercase() else text,
+            if (look.uppercase && enabled) text.uppercase() else text, // disabled reads as a sentence (design)
             style = look.text, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }

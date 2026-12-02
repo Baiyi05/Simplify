@@ -5,6 +5,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -12,7 +14,12 @@ import androidx.navigation.compose.rememberNavController
 import com.simplify.app.R
 import com.simplify.app.ui.components.BottomNavBar
 import com.simplify.app.ui.components.BottomNavItem
+import com.simplify.app.ui.screens.placeholder.AddPlaceholder
 import com.simplify.app.ui.screens.placeholder.ComingSoonScreen
+import com.simplify.app.ui.screens.spending.PaymentDetailRoute
+import com.simplify.app.ui.screens.spending.PaymentDetailViewModel
+import com.simplify.app.ui.screens.spending.QuickAddRoute
+import com.simplify.app.ui.screens.spending.SpendingRoute
 import com.simplify.app.ui.screens.settings.SettingsRoute
 import com.simplify.app.ui.screens.summary.SummaryActions
 import com.simplify.app.ui.screens.summary.SummaryRoute
@@ -28,6 +35,9 @@ enum class Tab(val route: String, @StringRes val label: Int, @DrawableRes val ic
 
 /** Screens pushed on top of a tab. */
 private object Routes {
+    const val QUICK_ADD = "quick-add"
+    const val PAYMENT = "payment/{id}"
+    fun payment(id: Long) = "payment/$id"
     const val SETTINGS = "settings"
     const val LAST_WEEK = "last-week"
     const val AUTOLOG_SETUP = "autolog-setup"
@@ -38,6 +48,11 @@ fun NavController.openTab(tab: Tab) = navigate(tab.route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
     restoreState = true
+}
+
+/** After saving: show Spending (where the toast appears), not whatever screen opened the form. */
+private fun NavController.backToSpending() {
+    if (!popBackStack(Tab.Spending.route, inclusive = false)) openTab(Tab.Spending)
 }
 
 @Composable
@@ -65,8 +80,25 @@ fun SimplifyNavGraph() {
                 bottomBar = { bar(Tab.Summary) },
             )
         }
-        composable(Tab.Spending.route) { ComingSoonScreen(stringResource(R.string.tab_spending), "B", { bar(Tab.Spending) }) }
-        composable(Tab.Add.route) { ComingSoonScreen(stringResource(R.string.tab_add), "C", { bar(Tab.Add) }) }
+        composable(Tab.Spending.route) {
+            SpendingRoute(
+                onOpenPayment = { nav.navigate(Routes.payment(it)) },
+                onQuickAdd = { nav.navigate(Routes.QUICK_ADD) },
+                bottomBar = { bar(Tab.Spending) },
+            )
+        }
+        composable(Routes.QUICK_ADD) {
+            QuickAddRoute(onBack = { nav.popBackStack() }, onSaved = { nav.backToSpending() })
+        }
+        composable(Routes.PAYMENT, arguments = listOf(navArgument(PaymentDetailViewModel.ARG_ID) { type = NavType.LongType })) {
+            PaymentDetailRoute(onBack = { nav.popBackStack() }, onDone = { nav.backToSpending() })
+        }
+        composable(Tab.Add.route) {
+            AddPlaceholder(
+                onPreviewImport = { nav.openTab(Tab.Spending) },
+                bottomBar = { bar(Tab.Add) },
+            )
+        }
         composable(Tab.Ask.route) { ComingSoonScreen(stringResource(R.string.tab_ask), "D", { bar(Tab.Ask) }) }
         composable(Tab.Budget.route) { ComingSoonScreen(stringResource(R.string.tab_budget), "E", { bar(Tab.Budget) }) }
 

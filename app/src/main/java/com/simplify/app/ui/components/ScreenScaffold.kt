@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
@@ -56,6 +60,7 @@ fun ScreenScaffold(
     topBar: @Composable () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
+    toast: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     StatusBarIcons(light = statusBarOnGreen)
@@ -64,11 +69,58 @@ fun ScreenScaffold(
         modifier = modifier,
         topBar = topBar,
         bottomBar = bottomBar,
+        snackbarHost = { ToastHost(toast) },
         containerColor = colors.background,
         contentColor = colors.text,
     ) { inner ->
         ScrollingBody(inner, scrollState, content)
     }
+}
+
+/**
+ * [ScreenScaffold] for long lists (Spending): same insets and clipping, but the body is
+ * a LazyColumn so only the rows on screen are composed.
+ */
+@Composable
+fun LazyScreenScaffold(
+    modifier: Modifier = Modifier,
+    statusBarOnGreen: Boolean = false,
+    topBar: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    toast: @Composable () -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
+    StatusBarIcons(light = statusBarOnGreen)
+    val colors = SimplifyTheme.colors
+    Scaffold(
+        modifier = modifier,
+        topBar = topBar,
+        bottomBar = bottomBar,
+        snackbarHost = { ToastHost(toast) },
+        containerColor = colors.background,
+        contentColor = colors.text,
+    ) { inner ->
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .padding(top = inner.calculateTopPadding())
+                .consumeWindowInsets(inner),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = SimplifyTheme.spacing.screenGutter,
+                end = SimplifyTheme.spacing.screenGutter,
+                bottom = inner.calculateBottomPadding() + SimplifyTheme.spacing.xl,
+            ),
+            content = content,
+        )
+    }
+}
+
+/** Toasts float 16dp in from the sides, just above the bottom bar. */
+@Composable
+private fun ToastHost(toast: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = SimplifyTheme.spacing.screenGutter, vertical = SimplifyTheme.spacing.xs)) { toast() }
 }
 
 @Composable

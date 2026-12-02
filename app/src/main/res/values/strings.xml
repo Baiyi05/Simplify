@@ -87,4 +87,77 @@
 
     <!-- Placeholders for screens built in later batches -->
     <string name="coming_in_batch">This screen is built in batch %1$s.</string>
+    <!-- Spending -->
+    <string name="spending_title">Spending</string>
+    <string name="spending_add">Add</string>
+    <string name="spending_search">Search merchant or note</string>
+    <string name="spending_filter">Filter by category</string>
+    <string name="filter_all">All</string>
+    <string name="filter_food">Food</string>
+    <string name="filter_transport">Transport</string>
+    <string name="filter_more">More</string>
+    <string name="spending_today">TODAY</string>
+    <string name="spending_none">No payments match.</string>
+    <string name="rm_amount">RM %1$s</string>
+    <string name="toast_saved_lead">Saved RM %1$s</string>
+    <string name="toast_saved_rest">to %1$s.</string>
+    <string name="toast_edited_lead">Saved changes</string>
+    <string name="toast_edited_rest">to %1$s.</string>
+    <string name="toast_imported_lead">%1$d payments imported.</string>
+    <string name="toast_imported_rest">Sorted into %1$d categories.</string>
+
+    <!-- Quick add -->
+    <string name="quick_title">Quick add</string>
+    <string name="quick_say_it">Say it like a text</string>
+    <string name="quick_say_hint">teh tarik + roti canai 6.50 at mamak this morning</string>
+    <string name="quick_reading">READING YOUR TEXT…</string>
+    <string name="quick_details">Details</string>
+    <string name="quick_amount">Amount (RM)</string>
+    <string name="quick_merchant">Merchant</string>
+    <string name="quick_date">Date</string>
+    <string name="quick_check">Check</string>
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
+    <string name="date_pick">Pick date</string>
+    <string name="date_time_cd">Date and time, change</string>
+    <string name="quick_time_guessed">TIME GUESSED FROM “%1$s”</string>
+    <string name="quick_note">Note</string>
+    <string name="quick_category">Category</string>
+    <string name="quick_save">Save RM %1$s</string>
+    <string name="quick_add_amount">Add an amount to save</string>
+    <string name="quick_no_amount_lead">Couldn’t find an amount.</string>
+    <string name="quick_no_amount_rest">Type it below.</string>
+    <string name="quick_required">Required</string>
+    <string name="quick_needed">Needed to save</string>
+    <string name="quick_ai_failed_lead">Couldn’t read that.</string>
+    <string name="quick_ai_failed_rest">Fill in the details below.</string>
+
+    <!-- Payment detail -->
+    <string name="detail_from_statement">FROM TNG STATEMENT</string>
+    <string name="detail_auto">AUTO-LOGGED</string>
+    <string name="detail_manual">ADDED BY YOU</string>
+    <string name="detail_date">Date</string>
+    <string name="detail_rule_question">Always put %1$s in %2$s?</string>
+    <plurals name="detail_rule_move">
+        <item quantity="one">Also move %1$d earlier %2$s payment to %3$s</item>
+        <item quantity="other">Also move %1$d earlier %2$s payments to %3$s</item>
+    </plurals>
+    <string name="detail_yes_always">Yes, always</string>
+    <string name="detail_just_once">Just this once</string>
+    <string name="detail_rule_saved">Rule saved</string>
+    <string name="detail_rule_saved_text">Future %1$s payments go to %2$s.</string>
+    <plurals name="detail_rule_moved">
+        <item quantity="one">%1$d earlier one moved too.</item>
+        <item quantity="other">%1$d earlier ones moved too.</item>
+    </plurals>
+    <string name="detail_danger">Danger</string>
+    <string name="detail_delete">Delete this payment</string>
+    <string name="detail_delete_title">Delete %1$s, RM %2$s?</string>
+    <string name="detail_delete_body">This can’t be undone.</string>
+    <string name="detail_keep">Keep it</string>
+    <string name="detail_delete_confirm">Delete</string>
+    <string name="detail_save">Save changes</string>
+
+    <!-- Temporary, until batch C builds the import flow -->
+    <string name="preview_import">Preview: finish an import</string>
 </resources>

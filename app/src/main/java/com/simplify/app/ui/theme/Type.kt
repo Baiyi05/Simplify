@@ -80,6 +80,7 @@ data class SimplifyTypography(
     val amountHero: TextStyle = display(50, 1f).copy(fontFeatureSettings = TABULAR), // up to 7 characters (842.60)
     val amountLarge: TextStyle = display(42, 1f).copy(fontFeatureSettings = TABULAR), // 8 characters (1,104.00)
     val amountMedium: TextStyle = display(36, 1f).copy(fontFeatureSettings = TABULAR), // 9+ characters (12,480.00)
+    val amountDetail: TextStyle = display(44, 1f).copy(fontFeatureSettings = TABULAR), // Payment detail
     val screenTitle: TextStyle = display(24, 1.2f),           // h1
     val dialogTitle: TextStyle = display(21, 1.25f),          // sheet + empty-state titles
     val tagline: TextStyle = display(19, 1.25f),              // "Know where every ringgit goes."

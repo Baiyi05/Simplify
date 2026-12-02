@@ -62,6 +62,19 @@ class SummaryStateTest {
         assertTrue(SummaryStateFactory.build(DemoScenario.FirstRun, FakeSummaryData.currentMonth) is SummaryUiState.FirstRun)
     }
 
+    @Test fun october_isCalm() {
+        val c = SummaryStateFactory.build(DemoScenario.OnTrack, FakeSummaryData.currentMonth.minusMonths(1)) as SummaryUiState.Content
+        assertEquals(60, c.status.percent)
+        assertEquals(BudgetLevel.OnTrack, c.status.level)
+        assertTrue(c.rows.all { it.status.percent <= 80 && it.status.level != BudgetLevel.Over })
+    }
+
+    @Test fun september_isInBetween() {
+        val c = SummaryStateFactory.build(DemoScenario.OnTrack, FakeSummaryData.currentMonth.minusMonths(2)) as SummaryUiState.Content
+        assertEquals(84, c.status.percent)
+        assertEquals(BudgetLevel.NearLimit, c.status.level)
+    }
+
     @Test fun pastMonth_hasNoCalloutAndShowsPayments() {
         val c = SummaryStateFactory.build(DemoScenario.OnTrack, FakeSummaryData.currentMonth.minusMonths(1)) as SummaryUiState.Content
         assertEquals("October 2026", c.monthTitle)

@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -28,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.simplify.app.R
 import com.simplify.app.ui.theme.SimplifyTheme
 
@@ -51,6 +54,8 @@ fun SimplifyTextField(
     minLines: Int = 1,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    /** Shown right of the label, e.g. a red REQUIRED tag. */
+    labelTag: (@Composable () -> Unit)? = null,
 ) {
     val c = SimplifyTheme.colors
     val sz = SimplifyTheme.sizes
@@ -67,7 +72,24 @@ fun SimplifyTextField(
         .copy(color = c.text)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.xs)) {
-        if (label != null) Text(label.uppercase(), style = t.label, color = c.textSecondary)
+        if (label != null) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.sm),
+            ) {
+                // With a tag beside it, the label steps down in size so the tag is never cut off.
+                BasicText(
+                    label.uppercase(),
+                    Modifier.weight(1f),
+                    style = t.label.copy(color = c.textSecondary),
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = if (labelTag != null) TextAutoSize.StepBased(9.sp, t.label.fontSize, 0.5.sp) else null,
+                )
+                labelTag?.invoke()
+            }
+        }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -102,10 +124,7 @@ fun SimplifyTextField(
             },
         )
         if (error != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.xs)) {
-                Icon(painterResource(R.drawable.ic_alert), null, Modifier.size(16.dp), tint = c.warning)
-                Text(error, style = t.amountSmall, color = c.warning)
-            }
+            Text(error.uppercase(), style = t.amountSmall, color = c.warning)
         }
     }
 }

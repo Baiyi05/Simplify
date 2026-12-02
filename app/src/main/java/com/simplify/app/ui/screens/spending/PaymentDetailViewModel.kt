@@ -1,0 +1,96 @@
+package com.simplify.app.ui.screens.spending
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import com.simplify.app.data.fake.FakePaymentRepository
+import com.simplify.app.data.model.Category
+import com.simplify.app.data.model.Payment
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.time.LocalDateTime
+
+/** What the user said to "Always put Shopee in Shopping?". */
+enum class RuleChoice { Undecided, Always, JustOnce }
+
+data class PaymentDetailUiState(
+    val original: Payment,
+    val category: Category = original.category,
+    val time: LocalDateTime = original.time,
+    val dateChoice: DateChoice = DateChoice.Picked,
+    val dateOpen: Boolean = false,
+    val note: String = original.note,
+    val rule: RuleChoice = RuleChoice.Undecided,
+    val moveEarlier: Boolean = true,
+    /** Other payments from this merchant that would move with the rule. */
+    val earlierCount: Int = 0,
+    val confirmDelete: Boolean = false,
+) {
+    val askRule: Boolean = category != original.category && rule == RuleChoice.Undecided
+    val ruleSaved: Boolean = category != original.category && rule == RuleChoice.Always
+}
+
+class PaymentDetailViewModel(handle: SavedStateHandle) : ViewModel() {
+    private val id: Long = checkNotNull(handle.get<Long>(ARG_ID))
+    private val _state = MutableStateFlow(FakePaymentRepository.get(id)?.let { PaymentDetailUiState(it, dateChoice = choiceFor(it.time)) })
+
+    /** null when the payment no longer exists (deleted elsewhere). */
+    val state: StateFlow<PaymentDetailUiState?> = _state.asStateFlow()
+
+    fun toggleDate() = _state.update { it?.copy(dateOpen = !it.dateOpen) }
+    fun onNote(v: String) = _state.update { it?.copy(note = v) }
+    fun onMoveEarlier(v: Boolean) = _state.update { it?.copy(moveEarlier = v) }
+    fun onRule(choice: RuleChoice) = _state.update { it?.copy(rule = choice) }
+    fun askDelete(show: Boolean) = _state.update { it?.copy(confirmDelete = show) }
+
+    fun onCategory(c: Category) = _state.update { s ->
+        s?.copy(
+            category = c,
+            rule = RuleChoice.Undecided,
+            earlierCount = FakePaymentRepository.othersToMove(s.original, c).size,
+        )
+    }
+
+    fun onDateChoice(choice: DateChoice) = _state.update { s ->
+        val today = QuickAddViewModel.now().toLocalDate()
+        when {
+            s == null -> null
+            choice == DateChoice.Today -> s.copy(dateChoice = choice, time = today.atTime(s.time.toLocalTime()))
+            choice == DateChoice.Yesterday -> s.copy(dateChoice = choice, time = today.minusDays(1).atTime(s.time.toLocalTime()))
+            else -> s
+        }
+    }
+
+    fun onPicked(t: LocalDateTime) = _state.update { it?.copy(time = t, dateChoice = choiceFor(t)) }
+
+    /** Saves and asks the list for "Saved changes to Shopee." with Undo covering everything. */
+    fun save() {
+        val s = _state.value ?: return
+        val undoEdit = FakePaymentRepository.update(s.original.copy(category = s.category, time = s.time, note = s.note.trim()))
+        val undoRule = if (s.rule == RuleChoice.Always && s.category != s.original.category) {
+            FakePaymentRepository.saveRule(s.original.merchant, s.category, s.moveEarlier)
+        } else {
+            {}
+        }
+        SpendingToasts.edited(s.original.merchant) { undoRule(); undoEdit() }
+    }
+
+    fun delete() {
+        val s = _state.value ?: return
+        FakePaymentRepository.delete(s.original.id)
+    }
+
+    private fun choiceFor(t: LocalDateTime): DateChoice {
+        val today = QuickAddViewModel.now().toLocalDate()
+        return when (t.toLocalDate()) {
+            today -> DateChoice.Today
+            today.minusDays(1) -> DateChoice.Yesterday
+            else -> DateChoice.Picked
+        }
+    }
+
+    companion object {
+        const val ARG_ID = "id"
+    }
+}

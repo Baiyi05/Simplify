@@ -45,8 +45,9 @@ fun HeroAmount(
     color: Color,
     modifier: Modifier = Modifier,
     currencyColor: Color = SimplifyTheme.colors.text,
+    /** Overrides the length-based size (Payment detail uses a fixed 44sp). */
+    style: TextStyle = heroAmountStyle(amount),
 ) {
-    val style = heroAmountStyle(amount)
     val description = stringResource(R.string.amount_spent_description, amount)
     Row(
         modifier.semantics(mergeDescendants = true) { contentDescription = description },
