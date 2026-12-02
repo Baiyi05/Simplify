@@ -2,12 +2,19 @@ import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { ask, insights, quickAdd, parseStatement, parseReceipt } from "../src/lib/api/handlers.ts";
 import { statementPdf } from "./fixtures.mjs";
+import { execFileSync } from "node:child_process";
 
 process.env.OPEN_ROUTER_KEY_1 = "test-key-never-sent-to-network";
 process.env.OPEN_ROUTER_KEY_INDEX = "1";
 process.env.OPENROUTER_MODEL = "google/gemini-3.5-flash-lite";
 process.env.OPENROUTER_VISION_MODEL = "google/gemini-3.5-flash-lite";
 afterEach(() => mock.restoreAll());
+
+test("agent SDK loads with Lambda-style module detection disabled", () => {
+  execFileSync(process.execPath, ["--no-experimental-detect-module", "--input-type=module", "-e", "await import('deepagents')"], {
+    cwd: new URL("../", import.meta.url), stdio: "pipe", timeout: 30_000, windowsHide: true,
+  });
+});
 
 const transaction = { date: "2026-11-19", merchant: "Mamak", amount: 6.5, category: "Food" };
 const budget = { question: "Can I afford RM 150?", month: "2026-11", budget: 1200, spent: 842.6,

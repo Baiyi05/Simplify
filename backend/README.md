@@ -98,6 +98,10 @@ OpenRouter 额度不足、认证失败和上游限流统一返回 502，不切�
 
 ## 验证
 
+`npm ci` 会运行 `scripts/fix-langgraph-esm.mjs`，为当前 LangGraph SDK 内置依赖补回
+缺失的 ESM 元数据；不会覆盖已存在的包声明。Next.js 同时将这些声明纳入函数打包，
+避免 Vercel 禁用自动模块识别时出现运行错误。
+
 ```powershell
 npm test
 npm run lint
