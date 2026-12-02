@@ -60,7 +60,7 @@ fun ReceiptCard(
 
 /**
  * Bottom sheet torn off a receipt (zigzag top edge), over an ink scrim.
- * Back gesture and tapping the scrim dismiss it.
+ * Flat, like the design (no receipt shadow). Back gesture and tapping the scrim dismiss it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

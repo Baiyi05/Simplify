@@ -4,8 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import com.simplify.app.R
 import com.simplify.app.ui.theme.HardShadow
 import com.simplify.app.ui.theme.SimplifyTheme
-import com.simplify.app.ui.theme.hardShadow
 
 /**
  * Every bordered or filled button in the design.
@@ -47,7 +42,7 @@ import com.simplify.app.ui.theme.hardShadow
  * | Destructive       | paper fill, dark-red border + text     | 2dp dark red  |
  * | DestructiveFilled | dark-red fill, white text ("Delete")   | 2dp ink       |
  *
- * Pressed: shadow gone, button moves 2dp. Disabled: sand fill, dashed grey border, no shadow.
+ * Pressed (shown at once, held 120 ms, animated 80 ms): shadow gone, button moves 2dp. Disabled: sand fill, dashed grey border, no shadow.
  */
 enum class ButtonKind { Primary, Secondary, Chip, Ink, Destructive, DestructiveFilled }
 
@@ -93,13 +88,11 @@ fun HardShadowButton(
     val c = SimplifyTheme.colors
     val sz = SimplifyTheme.sizes
     val look = lookFor(kind)
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
     val content = if (enabled) look.content else c.textSecondary
 
     val surface = if (enabled) {
         Modifier
-            .hardShadow(look.shadow, pressed = pressed, pressOffset = SimplifyTheme.shadows.pressOffset)
+            .pressableHardShadow(look.shadow)
             .background(look.fill)
             .then(if (look.border != null) Modifier.border(sz.border, look.border) else Modifier)
     } else {
@@ -110,7 +103,7 @@ fun HardShadowButton(
         modifier
             .height(height ?: look.height)
             .then(surface)
-            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(look.padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -140,15 +133,13 @@ fun ChipButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = SimplifyTheme.colors
     val sz = SimplifyTheme.sizes
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
     Box(
         modifier
             .size(sz.touchTarget)
-            .hardShadow(SimplifyTheme.shadows.small, pressed = pressed, pressOffset = SimplifyTheme.shadows.pressOffset)
+            .pressableHardShadow(SimplifyTheme.shadows.small)
             .background(c.background)
             .border(sz.border, c.border)
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(R.drawable.ic_back), stringResource(R.string.action_back), Modifier.size(sz.icon), tint = c.border)
