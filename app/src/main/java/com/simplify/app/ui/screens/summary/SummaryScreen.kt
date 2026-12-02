@@ -45,6 +45,14 @@ import com.simplify.app.ui.components.SpentSummaryCard
 import com.simplify.app.ui.components.SummaryStat
 import com.simplify.app.ui.components.WarningCallout
 import com.simplify.app.ui.components.boldLead
+import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import com.simplify.app.ui.motion.LocalReceiptPrint
+import com.simplify.app.ui.motion.rememberReceiptPrint
 import com.simplify.app.ui.theme.SimplifyTheme
 import java.time.YearMonth
 
@@ -89,6 +97,19 @@ fun SummaryScreen(
         }
     }
 
+    // The receipt "prints" on first open and on month change (ui/motion).
+    val print = rememberReceiptPrint(state.monthTitle)
+    // The stamp thumps only when the budget state really changed for the month on show
+    // (e.g. after adding a payment), not on open or month change. Saved across tab switches.
+    val stampKey = (state as? SummaryUiState.Content)?.let { "${it.selectedMonth}|${it.status.level}" }
+    var seenStamp by rememberSaveable { mutableStateOf<String?>(null) }
+    var thumpToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(stampKey) {
+        val before = seenStamp
+        seenStamp = stampKey
+        if (before != null && stampKey != null && before != stampKey && before.substringBefore('|') == stampKey.substringBefore('|')) thumpToken++
+    }
+
     ScreenScaffold(
         statusBarOnGreen = true,
         topBar = {
@@ -111,9 +132,10 @@ fun SummaryScreen(
         bottomBar = bottomBar,
         scrollState = scroll,
     ) {
-        // Title row
+        CompositionLocalProvider(LocalReceiptPrint provides print) {
+        // Title row. Drawn over the receipt, which prints out from under it.
         Row(
-            Modifier.fillMaxWidth().padding(vertical = SimplifyTheme.spacing.lg),
+            Modifier.fillMaxWidth().zIndex(1f).background(c.background).padding(vertical = SimplifyTheme.spacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -124,8 +146,9 @@ fun SummaryScreen(
         }
 
         when (state) {
-            is SummaryUiState.Content -> Content(state, actions)
+            is SummaryUiState.Content -> Content(state, actions, thumpToken)
             is SummaryUiState.FirstRun -> FirstRun(state, actions, onWhatIsAutoLog = { autoLogSheet = true })
+        }
         }
     }
 
@@ -168,13 +191,15 @@ fun SummaryScreen(
 }
 
 @Composable
-private fun Content(state: SummaryUiState.Content, actions: SummaryActions) {
+private fun Content(state: SummaryUiState.Content, actions: SummaryActions, thumpToken: Int) {
     val s = SimplifyTheme.spacing
     SpentSummaryCard(
         title = stringResource(R.string.summary_spent_in, state.monthName),
         amount = state.amount,
         status = state.status,
         stats = state.stats.map { SummaryStat(it.value, statLabel(it.kind)) },
+        modifier = Modifier.printsOut(),
+        thumpToken = thumpToken,
     )
 
     SectionHeader(
@@ -220,6 +245,7 @@ private fun Content(state: SummaryUiState.Content, actions: SummaryActions) {
 private fun FirstRun(state: SummaryUiState.FirstRun, actions: SummaryActions, onWhatIsAutoLog: () -> Unit) {
     val c = SimplifyTheme.colors
     EmptySummaryCard(
+        modifier = Modifier.printsOut(),
         title = stringResource(R.string.summary_spent_in, state.monthName),
         amount = state.amount,
         budgetLabel = stringResource(R.string.summary_budget_label),
@@ -243,6 +269,13 @@ private fun FirstRun(state: SummaryUiState.FirstRun, actions: SummaryActions, on
         }
         SecondaryButton(stringResource(R.string.summary_bring_in_pdf), actions.openImport, Modifier.fillMaxWidth().padding(top = 8.dp))
     }
+}
+
+/** The receipt slides down out of the slot under the header while it prints. */
+@Composable
+private fun Modifier.printsOut(): Modifier {
+    val print = LocalReceiptPrint.current
+    return graphicsLayer { translationY = -(1f - print.slide) * size.height }
 }
 
 @Composable

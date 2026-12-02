@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -17,6 +19,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import com.simplify.app.R
 import com.simplify.app.ui.theme.BudgetLevel
 import com.simplify.app.ui.theme.BudgetStatus
+import com.simplify.app.ui.motion.LocalReceiptPrint
 import com.simplify.app.ui.theme.SimplifyTheme
 import com.simplify.app.ui.theme.budgetBar
 import com.simplify.app.ui.theme.summaryBar
@@ -42,6 +45,7 @@ fun BudgetBar(
     val colors = SimplifyTheme.colors
     val sizes = SimplifyTheme.sizes
     val description = stringResource(R.string.budget_bar_description, status.percent, stringResource(status.level.label))
+    val print = LocalReceiptPrint.current
     val frame = when (size) {
         BudgetBarSize.Thin -> Modifier.height(sizes.barCategory).background(colors.barTrack)
         BudgetBarSize.Summary -> Modifier
@@ -62,6 +66,7 @@ fun BudgetBar(
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .graphicsLayer { scaleX = print.grow; transformOrigin = TransformOrigin(0f, 0.5f) } // grows from 0 on Summary
                 .background(if (size == BudgetBarSize.Summary) colors.summaryBar(status.level) else colors.budgetBar(status.level))
         )
     }

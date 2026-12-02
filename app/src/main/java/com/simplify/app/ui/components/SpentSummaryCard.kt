@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import com.simplify.app.R
 import com.simplify.app.ui.theme.BudgetLevel
 import com.simplify.app.ui.theme.BudgetStatus
+import com.simplify.app.ui.motion.LocalReceiptPrint
+import com.simplify.app.ui.motion.countUp
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /** Design rule: up to 7 characters at 50sp ("842.60"), 8 at 42sp ("1,104.00"), longer at 36sp. */
@@ -49,6 +51,8 @@ fun HeroAmount(
     style: TextStyle = heroAmountStyle(amount),
 ) {
     val description = stringResource(R.string.amount_spent_description, amount)
+    // Counts up while the Summary receipt prints; the size and TalkBack use the final amount.
+    val shown = countUp(amount, LocalReceiptPrint.current.grow)
     Row(
         modifier.semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.sm),
@@ -60,7 +64,7 @@ fun HeroAmount(
             modifier = Modifier.alignByBaseline().clearAndSetSemantics { },
         )
         BasicText(
-            amount,
+            shown,
             style = style.copy(color = color),
             maxLines = 1,
             softWrap = false,
@@ -81,7 +85,7 @@ fun StatBlock(stat: SummaryStat, modifier: Modifier = Modifier, large: Boolean =
         verticalArrangement = Arrangement.spacedBy(SimplifyTheme.spacing.xs),
     ) {
         val style = SimplifyTheme.type.stat.let { if (large) it.copy(fontSize = SimplifyTheme.type.screenTitle.fontSize) else it }
-        OneLineText(stat.value, style, SimplifyTheme.colors.text)
+        OneLineText(countUp(stat.value, LocalReceiptPrint.current.grow), style, SimplifyTheme.colors.text)
         OneLineText(stat.label.uppercase(), SimplifyTheme.type.label, SimplifyTheme.colors.textSecondary)
     }
 }
@@ -100,6 +104,8 @@ fun SpentSummaryCard(
     status: BudgetStatus,
     stats: List<SummaryStat>,
     modifier: Modifier = Modifier,
+    /** Changes when the budget state really changed: the stamp thumps. */
+    thumpToken: Int = 0,
 ) {
     val c = SimplifyTheme.colors
     val s = SimplifyTheme.spacing
@@ -119,7 +125,7 @@ fun SpentSummaryCard(
                 stats.forEach { StatBlock(it, Modifier.weight(1f)) }
             }
         }
-        Stamp(status.level, Modifier.align(Alignment.TopEnd).padding(end = stampInsetEnd, top = stampInsetTop))
+        Stamp(status.level, Modifier.align(Alignment.TopEnd).padding(end = stampInsetEnd, top = stampInsetTop), thumpToken)
     }
 }
 

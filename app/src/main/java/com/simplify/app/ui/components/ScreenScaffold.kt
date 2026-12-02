@@ -25,7 +25,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -74,6 +82,7 @@ fun ScreenScaffold(
     StatusBarIcons(light = statusBarOnGreen)
     ScrollToTopOnRequest { if (it) scrollState.animateScrollTo(0, tween(Motion.SCROLL_TO_TOP, easing = Motion.easing)) else scrollState.scrollTo(0) }
     val colors = SimplifyTheme.colors
+    CompositionLocalProvider(LocalContentScrolled provides { scrollState.value > 0 }) {
     Scaffold(
         modifier = modifier,
         topBar = topBar,
@@ -83,6 +92,7 @@ fun ScreenScaffold(
         contentColor = colors.text,
     ) { inner ->
         ScrollingBody(inner, scrollState, content)
+    }
     }
 }
 
@@ -103,6 +113,7 @@ fun LazyScreenScaffold(
     StatusBarIcons(light = statusBarOnGreen)
     ScrollToTopOnRequest { if (it) listState.animateScrollToItem(0) else listState.scrollToItem(0) }
     val colors = SimplifyTheme.colors
+    CompositionLocalProvider(LocalContentScrolled provides { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }) {
     Scaffold(
         modifier = modifier,
         topBar = topBar,
@@ -125,6 +136,7 @@ fun LazyScreenScaffold(
             content = content,
         )
     }
+    }
 }
 
 /**
@@ -132,6 +144,9 @@ fun LazyScreenScaffold(
  * current tab is tapped again. Each tab's root screen gets its own flow (NavGraph).
  */
 val LocalScrollToTop = staticCompositionLocalOf<Flow<Unit>> { emptyFlow() }
+
+/** Whether the screen's content is scrolled away from the top (BrandTopBar shows its shadow). */
+val LocalContentScrolled = compositionLocalOf<() -> Boolean> { { false } }
 
 /** Runs [scroll] (animated = true unless reduced motion) on each request. */
 @Composable
@@ -173,7 +188,24 @@ private fun ScrollingBody(inner: PaddingValues, scrollState: ScrollState, conten
 fun BrandTopBar(modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
     val colors = SimplifyTheme.colors
     val spacing = SimplifyTheme.spacing
-    Column(modifier.fillMaxWidth().zIndex(1f).background(colors.background)) {
+    // Once the content scrolls, a thin hard shadow fades in under the checker strip.
+    val scrolledNow = LocalContentScrolled.current
+    val scrolled by remember(scrolledNow) { derivedStateOf(scrolledNow) }
+    val shadowAlpha by animateFloatAsState(if (scrolled) 1f else 0f, SimplifyTheme.motion.standard(), label = "stripShadow")
+    val shadowColor = SimplifyTheme.shadows.small.color
+    val shadowHeight = Motion.SCROLL_SHADOW
+    Column(
+        modifier
+            .fillMaxWidth()
+            .zIndex(1f)
+            .drawWithContent {
+                drawContent()
+                if (shadowAlpha > 0f) {
+                    drawRect(shadowColor, Offset(0f, size.height), Size(size.width, shadowHeight.toPx()), alpha = shadowAlpha)
+                }
+            }
+            .background(colors.background),
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()

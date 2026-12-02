@@ -35,6 +35,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.simplify.app.R
 import com.simplify.app.ui.motion.PressScale
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import com.simplify.app.ui.motion.Motion
 import com.simplify.app.ui.theme.SimplifyTheme
 
 /** "**Saved RM 6.50** to Food & mamak." — bold lead, plain rest. */
@@ -60,8 +66,22 @@ fun SimplifyToast(
     onAction: (() -> Unit)? = null,
 ) {
     val c = SimplifyTheme.colors
+    val reduced = SimplifyTheme.motion.reduced
+    // Pops up from just above the bottom bar with a small overshoot; again for each new message.
+    val pop = remember(message.text) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(pop) { pop.animateTo(1f, Motion.toastPop) }
+    val rise = Motion.TOAST_RISE
     Row(
         modifier
+            .graphicsLayer {
+                val v = pop.value
+                alpha = v.coerceIn(0f, 1f)
+                translationY = (1f - v) * rise.toPx()
+                val sc = Motion.TOAST_FROM_SCALE + (1f - Motion.TOAST_FROM_SCALE) * v
+                scaleX = sc
+                scaleY = sc
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .height(IntrinsicSize.Min)

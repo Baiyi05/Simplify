@@ -30,6 +30,10 @@ import com.simplify.app.ui.components.SimplifyToast
 import com.simplify.app.ui.components.TransactionRow
 import com.simplify.app.ui.components.boldLead
 import com.simplify.app.ui.components.labelRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.simplify.app.ui.motion.rememberFirstLoadWindow
+import com.simplify.app.ui.motion.staggerIn
 import com.simplify.app.ui.theme.SimplifyTheme
 import kotlinx.coroutines.delay
 
@@ -59,6 +63,9 @@ fun SpendingRoute(
         viewModel.dismiss(t)
     }
 
+    // Rows rise in one after another on the first load only (saved: not on every return).
+    val firstLoad = rememberFirstLoadWindow()
+
     LazyScreenScaffold(
         topBar = {
             ScreenHeader(stringResource(R.string.spending_title)) {
@@ -87,17 +94,19 @@ fun SpendingRoute(
                 Text(stringResource(R.string.spending_none), style = SimplifyTheme.type.body, color = c.textSecondary, modifier = Modifier.padding(top = 24.dp))
             }
         }
-        items(state.items, key = { it.key }) { item ->
-            when (item) {
-                is SpendingItem.Day -> DayHeader(
-                    "${item.date} │ ${if (item.isToday) stringResource(R.string.spending_today) else item.weekday}",
-                    stringResource(R.string.rm_amount, item.total),
-                )
-                is SpendingItem.Row -> TransactionRow(
-                    item.merchant, item.category, item.amount,
-                    onClick = { onOpenPayment(item.id) },
-                    divider = !item.lastOfDay,
-                )
+        itemsIndexed(state.items, key = { _, it -> it.key }) { index, item ->
+            Box(Modifier.staggerIn(index, enabled = firstLoad)) {
+                when (item) {
+                    is SpendingItem.Day -> DayHeader(
+                        "${item.date} │ ${if (item.isToday) stringResource(R.string.spending_today) else item.weekday}",
+                        stringResource(R.string.rm_amount, item.total),
+                    )
+                    is SpendingItem.Row -> TransactionRow(
+                        item.merchant, item.category, item.amount,
+                        onClick = { onOpenPayment(item.id) },
+                        divider = !item.lastOfDay,
+                    )
+                }
             }
         }
     }

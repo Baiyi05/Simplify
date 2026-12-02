@@ -16,6 +16,7 @@ import com.simplify.app.data.statement.StatementPassword
 import com.simplify.app.data.statement.StatementPdf
 import com.simplify.app.data.statement.StatementText
 import com.simplify.app.ui.components.StepState
+import com.simplify.app.ui.motion.Motion
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -125,7 +126,7 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
         } ?: return fail(name)
         val pages = doc.pages.size
         _state.update { it.copy(pages = pages, percent = 15) }
-        delay(400)
+        delay(Motion.READ_STEP_LONG)
 
         // 2. Find transactions (Simplify AI). Percent creeps towards 80 while waiting.
         _state.update { it.copy(current = ReadStep.Find) }
@@ -133,7 +134,7 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
             coroutineScope {
                 val call = async { AiApiProvider.api.parseStatement(text, name) }
                 while (call.isActive) {
-                    delay(120)
+                    delay(Motion.READ_PERCENT_TICK)
                     _state.update { it.copy(percent = (it.percent + maxOf(1, (80 - it.percent) / 8)).coerceAtMost(80)) }
                 }
                 call.await()
@@ -145,13 +146,13 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
         // 3. Sort by category, 4. strip wallet ID / phone number, 5. drop the PDF.
         _state.update { it.copy(current = ReadStep.Sort, percent = 86) }
         val plan = ImportPlanner.plan(response, repo.payments.value, name, repo::categoryRuleFor)
-        delay(350)
+        delay(Motion.READ_STEP)
         _state.update { it.copy(current = ReadStep.Privacy, percent = 93) } // Privacy.cleanMerchant ran in plan()
-        delay(350)
+        delay(Motion.READ_STEP)
         _state.update { it.copy(current = ReadStep.DeletePdf, percent = 97) }
         pdf = null // never written to storage; this was the only copy
         ImportSession.pendingUri = null
-        delay(300)
+        delay(Motion.READ_STEP_SHORT)
         _state.update { it.copy(finished = true, percent = 100) }
         ImportSession.plan = plan
         events.send(ReadingEvent.Review)
