@@ -2,7 +2,8 @@ package com.simplify.app
 
 import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.FakeAiApi
-import com.simplify.app.data.fake.FakePayments
+import com.simplify.app.data.demo.DemoScenario
+import com.simplify.app.data.demo.DemoSeed
 import com.simplify.app.data.model.Category
 import com.simplify.app.ui.screens.add.ImportPlanner
 import com.simplify.app.ui.screens.add.Privacy
@@ -13,7 +14,8 @@ import org.junit.Test
 
 class ImportTest {
     private val pdf = "%PDF-1.4 demo".toByteArray()
-    private val existing = FakePayments.november + FakePayments.earlier
+    /** The whole demo account, earlier months included: only the 18 Oct Grab ride is a duplicate. */
+    private val existing = DemoSeed.payments(DemoScenario.OnTrack)
 
     private fun plan() = runBlocking {
         ImportPlanner.plan(FakeAiApi(delayMs = 0).parseStatement(pdf, "TNG_STATEMENT_OCT.pdf"), existing, "TNG_STATEMENT_OCT.pdf")

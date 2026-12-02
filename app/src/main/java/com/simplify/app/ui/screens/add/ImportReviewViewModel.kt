@@ -1,7 +1,8 @@
 package com.simplify.app.ui.screens.add
 
 import androidx.lifecycle.ViewModel
-import com.simplify.app.data.fake.FakePaymentRepository
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.ui.screens.spending.SpendingToasts
 import com.simplify.app.util.OneShotEvents
@@ -23,7 +24,7 @@ data class ReviewUiState(
 }
 
 /** Review import: answer the open questions, then add the payments in one go. */
-class ImportReviewViewModel : ViewModel() {
+class ImportReviewViewModel(private val repo: AccountRepository = Accounts.current) : ViewModel() {
     private val _state = MutableStateFlow(ImportSession.plan?.let { ReviewUiState(it) })
 
     /** null if there is nothing to review (e.g. the app was restarted mid-import). */
@@ -42,7 +43,7 @@ class ImportReviewViewModel : ViewModel() {
         if (finished || s.missingCategory) return
         finished = true
         val payments = ImportPlanner.toPayments(s.plan, s.chosen, s.skipped)
-        val undo = FakePaymentRepository.addAll(payments)
+        val undo = repo.addAll(payments)
         ImportSession.plan = null
         SpendingToasts.imported(payments.size, payments.map { it.category }.distinct().size, undo)
         done.send(Unit)

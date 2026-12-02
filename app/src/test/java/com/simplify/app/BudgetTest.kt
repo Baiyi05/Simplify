@@ -1,9 +1,9 @@
 package com.simplify.app
 
-import com.simplify.app.data.demo.DemoScenario
-import com.simplify.app.data.fake.Budget
-import com.simplify.app.data.fake.FakePayments
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.demo.DemoPayments
+import com.simplify.app.data.demo.DemoSeed
+import com.simplify.app.data.model.Budget
+import com.simplify.app.data.model.BudgetBook
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.ui.screens.budget.BudgetMath
@@ -17,8 +17,8 @@ import org.junit.Test
 import java.time.LocalDateTime
 
 class BudgetTest {
-    private val payments = FakePayments.november + FakePayments.earlier
-    private val rows = BudgetMath.rows(Budget.DEMO, payments, FakeSummaryData.currentMonth)
+    private val payments = DemoPayments.november + DemoPayments.earlier
+    private val rows = BudgetMath.rows(Budget.DEMO, payments, DemoSeed.NOVEMBER)
     private fun row(c: Category) = rows.first { it.category == c }
 
     @Test fun rows_followTheOneBudgetRule() {
@@ -40,26 +40,23 @@ class BudgetTest {
         assertEquals(0L, BudgetMath.otherAfterAdding(over))
     }
 
-    @Test fun summary_followsTheBudgetScreen() {
-        val b = Budget.DEMO.copy(monthlySen = 150_000, limits = Budget.DEMO.limits + (Category.Food to 30_000L))
-        val s = FakeSummaryData.summary(DemoScenario.OnTrack, FakeSummaryData.currentMonth, b)!!
-        assertEquals(150_000L, s.budgetSen)
-        assertEquals(30_000L, s.categories.first { it.category == Category.Food }.limitSen)
-        // Other demo states keep their own numbers
-        val near = FakeSummaryData.summary(DemoScenario.NearLimit, FakeSummaryData.currentMonth, b)!!
-        assertEquals(FakeSummaryData.summary(DemoScenario.NearLimit, FakeSummaryData.currentMonth)!!.budgetSen, near.budgetSen)
+    @Test fun budgetsCarryForward_monthByMonth() {
+        val oct = Budget.DEMO.copy(monthlySen = 100_000)
+        val book = BudgetBook(mapOf(DemoSeed.OCTOBER to oct, DemoSeed.NOVEMBER to Budget.DEMO))
+        assertEquals(Budget.DEMO, book.forMonth(DemoSeed.NOVEMBER.plusMonths(1))) // December: November's budget
+        assertEquals(oct, book.forMonth(DemoSeed.SEPTEMBER))                    // before the first: the first
+        assertEquals(Budget.EMPTY, BudgetBook().forMonth(DemoSeed.NOVEMBER))
     }
 
     @Test fun newAccount_hasNoBudget_untilSaved() {
         val empty = Budget.EMPTY
         assertEquals(null, empty.unassignedSen)
-        assertTrue(BudgetMath.rows(empty, emptyList(), FakeSummaryData.currentMonth).all { it.limitSen == null && it.status == null })
+        assertTrue(BudgetMath.rows(empty, emptyList(), DemoSeed.NOVEMBER).all { it.limitSen == null && it.status == null })
         // First-run Summary: NOT SET, then the saved amount
-        val month = FakeSummaryData.currentMonth
-        val notSet = SummaryStateFactory.build(DemoScenario.FirstRun, month, empty) as SummaryUiState.FirstRun
+        val notSet = SummaryStateFactory.build(emptyList(), BudgetBook(), DemoSeed.NOVEMBER, DemoSeed.TODAY) as SummaryUiState.FirstRun
         assertEquals(null, notSet.budget)
-        val saved = empty.copy(monthlySen = BudgetMath.parseRm("1200"))
-        assertEquals("RM 1,200", (SummaryStateFactory.build(DemoScenario.FirstRun, month, saved) as SummaryUiState.FirstRun).budget)
+        val saved = BudgetBook(mapOf(DemoSeed.NOVEMBER to empty.copy(monthlySen = BudgetMath.parseRm("1200"))))
+        assertEquals("RM 1,200", (SummaryStateFactory.build(emptyList(), saved, DemoSeed.NOVEMBER, DemoSeed.TODAY) as SummaryUiState.FirstRun).budget)
         assertEquals(null, BudgetMath.parseRm(""))
     }
 

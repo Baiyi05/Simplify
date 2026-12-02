@@ -97,7 +97,7 @@ private fun MainBottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
 fun SimplifyApp() {
     val session by SessionStore.session.collectAsStateWithLifecycle()
     if (session.mode == SessionMode.None) WelcomeRoute()
-    else key(session.mode) { SimplifyNavGraph() }
+    else key(session) { SimplifyNavGraph() } // new account, fresh screens on its data
 }
 
 @Composable

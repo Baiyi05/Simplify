@@ -6,8 +6,8 @@ import com.simplify.app.data.ai.AiApi
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.QuickAddRequest
-import com.simplify.app.data.fake.FakePaymentRepository
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.data.model.PaymentSource
@@ -57,7 +57,10 @@ fun parseSen(text: String): Long? {
     return BigDecimal(t).movePointRight(2).toLong().takeIf { it > 0 }
 }
 
-class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
+class QuickAddViewModel(
+    private val ai: AiApi = AiApiProvider.api,
+    private val repo: AccountRepository = Accounts.current,
+) : ViewModel() {
     private val _state = MutableStateFlow(QuickAddUiState())
     val state: StateFlow<QuickAddUiState> = _state.asStateFlow()
 
@@ -152,7 +155,7 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
         val s = _state.value
         val sen = s.amountSen ?: return
         finished = true
-        val undo = FakePaymentRepository.add(
+        val undo = repo.add(
             Payment(
                 id = 0,
                 merchant = s.merchant.trim().ifBlank { s.note.trim().ifBlank { "Payment" } },
@@ -180,8 +183,8 @@ class QuickAddViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
         private val MYT: ZoneOffset = ZoneOffset.ofHours(8)
         private val PHRASES = listOf("this morning", "this afternoon", "this evening", "tonight", "last night", "yesterday", "breakfast", "lunch", "dinner")
 
-        /** Demo clock: the design's "now" (24 Nov 2026, 12:30). Step 4 uses the real clock. */
-        fun now(): LocalDateTime = FakeSummaryData.today.atTime(12, 30)
+        /** The account's clock (the demo account stays on the design's day, 24 Nov 2026). */
+        fun now(): LocalDateTime = Accounts.current.now()
 
         fun guessedPhrase(text: String): String? = PHRASES.firstOrNull { text.contains(it, ignoreCase = true) }
     }

@@ -125,8 +125,8 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
         }
 
         SectionHeader(stringResource(R.string.budget_notifications), Modifier.padding(top = 10.dp))
-        ToggleRow(stringResource(R.string.budget_alert_80), b.alertAt80, viewModel::setAlertAt80, divider = true)
-        ToggleRow(stringResource(R.string.budget_sunday), b.sundaySummary, viewModel::setSundaySummary)
+        ToggleRow(stringResource(R.string.budget_alert_80), s.settings.alertAt80, viewModel::setAlertAt80, divider = true)
+        ToggleRow(stringResource(R.string.budget_sunday), s.settings.sundaySummary, viewModel::setSundaySummary)
         Spacer(Modifier.height(16.dp))
     }
 }

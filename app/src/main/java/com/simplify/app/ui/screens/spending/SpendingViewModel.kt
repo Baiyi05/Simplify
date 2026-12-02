@@ -3,8 +3,8 @@ package com.simplify.app.ui.screens.spending
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.simplify.app.data.fake.FakePaymentRepository
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.util.Money
@@ -43,13 +43,13 @@ data class SpendingUiState(
     val items: List<SpendingItem> = emptyList(),
 )
 
-class SpendingViewModel : ViewModel() {
+class SpendingViewModel(private val repo: AccountRepository = Accounts.current) : ViewModel() {
     private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(SpendingFilter.All)
 
     val state: StateFlow<SpendingUiState> =
-        combine(FakePaymentRepository.payments, query, filter) { payments, q, f -> SpendingUiState(q, f, items(payments, q, f)) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SpendingUiState(items = items(FakePaymentRepository.payments.value, "", SpendingFilter.All)))
+        combine(repo.payments, query, filter) { payments, q, f -> SpendingUiState(q, f, items(payments, q, f, repo.today())) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SpendingUiState(items = items(repo.payments.value, "", SpendingFilter.All, repo.today())))
 
     private val slot = ToastSlot()
     val toast: StateFlow<SpendingToast?> = slot.visible
@@ -71,7 +71,7 @@ class SpendingViewModel : ViewModel() {
         private val WEEKDAY = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
 
         /** Newest first, grouped by day; search matches merchant or note. Pure, unit-tested. */
-        fun items(payments: List<Payment>, query: String, filter: SpendingFilter, today: LocalDate = FakeSummaryData.today): List<SpendingItem> {
+        fun items(payments: List<Payment>, query: String, filter: SpendingFilter, today: LocalDate): List<SpendingItem> {
             val q = query.trim()
             val shown = payments
                 .filter { filter.keeps(it.category) }

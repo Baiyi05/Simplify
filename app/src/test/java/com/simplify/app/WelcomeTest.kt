@@ -3,7 +3,11 @@ package com.simplify.app
 import com.simplify.app.data.auth.AuthService
 import com.simplify.app.data.auth.FakeAuthService
 import com.simplify.app.data.auth.User
-import com.simplify.app.data.fake.FakePaymentRepository
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.simplify.app.data.db.AccountDatabase
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.session.Session
 import com.simplify.app.data.session.SessionMode
 import com.simplify.app.data.session.SessionStorage
@@ -26,9 +30,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Welcome must come back fresh after Sign out, and never stay in "Signing in…". */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class WelcomeTest {
     private val dispatcher = StandardTestDispatcher()
 
@@ -40,11 +49,14 @@ class WelcomeTest {
 
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
+        // Each account opens a fresh in-memory database.
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Accounts.initForTests { Room.inMemoryDatabaseBuilder(context, AccountDatabase::class.java).build() }
         SessionStore.start(MemoryStorage())
     }
 
     @After fun tearDown() {
-        SessionStore.startDemo() // leave the demo account for other tests (Main still set)
+        SessionStore.signOut() // closes the account (Main still set)
         dispatcher.scheduler.runCurrent()
         Dispatchers.resetMain()
     }
@@ -58,7 +70,7 @@ class WelcomeTest {
         assertTrue(vm.state.value.signingIn)
         advanceUntilIdle()
         assertEquals(Session(SessionMode.Google, "Aiman"), SessionStore.session.value)
-        assertTrue(FakePaymentRepository.payments.value.isEmpty())   // new account: first run
+        assertTrue(Accounts.current.payments.value.isEmpty())   // new account: first run
 
         SessionStore.signOut()
         runCurrent()
@@ -74,7 +86,7 @@ class WelcomeTest {
         vm.tryDemo()                                                  // and so does the demo
         runCurrent()
         assertEquals(SessionMode.Demo, SessionStore.session.value.mode)
-        assertEquals(46, FakePaymentRepository.payments.value.count { it.time.monthValue == 11 })
+        assertEquals(46, Accounts.current.payments.value.count { it.time.monthValue == 11 })
         assertEquals(WelcomeUiState(), vm.state.value)
     }
 

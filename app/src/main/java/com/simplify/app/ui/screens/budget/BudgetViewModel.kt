@@ -2,12 +2,12 @@ package com.simplify.app.ui.screens.budget
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.simplify.app.data.fake.Budget
-import com.simplify.app.data.fake.FakeBudgetStore
-import com.simplify.app.data.fake.FakePaymentRepository
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.model.AccountSettings
+import com.simplify.app.data.model.Budget
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.ui.theme.BudgetStatus
 import com.simplify.app.ui.theme.budgetStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +25,7 @@ data class BudgetUiState(
     val budget: Budget,
     val rows: List<CategoryBudgetRow>,
     val open: Category?,
+    val settings: AccountSettings = AccountSettings(),
 )
 
 /** "Budget saved. Food & mamak limit is now RM 450." with Undo. */
@@ -48,17 +49,23 @@ object BudgetMath {
     fun parseRm(text: String): Long? = text.filter(Char::isDigit).take(7).toLongOrNull()?.times(100)
 }
 
-class BudgetViewModel : ViewModel() {
+/** This month's budget. Saved per month in the account's database; edits show on Summary at once. */
+class BudgetViewModel(private val repo: AccountRepository = Accounts.current) : ViewModel() {
+    private val month = repo.currentMonth()
+
     // Design: Food starts open. A new account (no budget) starts with every row closed.
-    private val open = MutableStateFlow(if (FakeBudgetStore.budget.value.isSet) Category.Food else null)
+    private val open = MutableStateFlow(if (repo.budgets.value.forMonth(month).isSet) Category.Food else null)
 
     val state: StateFlow<BudgetUiState> =
-        combine(FakeBudgetStore.budget, FakePaymentRepository.payments, open) { b, p, o ->
-            BudgetUiState(b, BudgetMath.rows(b, p, FakeSummaryData.currentMonth), o)
-        }.stateIn(
-            viewModelScope, SharingStarted.WhileSubscribed(5_000),
-            BudgetUiState(FakeBudgetStore.budget.value, BudgetMath.rows(FakeBudgetStore.budget.value, FakePaymentRepository.payments.value, FakeSummaryData.currentMonth), open.value),
-        )
+        combine(repo.budgets, repo.payments, repo.settings, open) { b, p, s, o ->
+            val budget = b.forMonth(month)
+            BudgetUiState(budget, BudgetMath.rows(budget, p, month), o, s)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial())
+
+    private fun initial(): BudgetUiState {
+        val budget = repo.budgets.value.forMonth(month)
+        return BudgetUiState(budget, BudgetMath.rows(budget, repo.payments.value, month), open.value, repo.settings.value)
+    }
 
     private val _toast = MutableStateFlow<BudgetToast?>(null)
     val toast: StateFlow<BudgetToast?> = _toast.asStateFlow()
@@ -66,30 +73,30 @@ class BudgetViewModel : ViewModel() {
 
     fun toggle(c: Category) { open.value = if (open.value == c) null else c }
 
-    /** −50 / +50 / Add to Other: saved straight away, with a toast and Undo. */
-    /** -50 / +50. From "not set", +50 sets RM 50 and -50 does nothing. */
+    /** −50 / +50. From "not set", +50 sets RM 50 and −50 does nothing. */
     fun step(c: Category, deltaSen: Long) {
         val now = state.value.budget.limit(c)
         if (now == null && deltaSen < 0) return
         setLimit(c, (now ?: 0L) + deltaSen)
     }
 
+    /** −50 / +50 / Add to Other: saved straight away, with a toast and Undo. */
     private fun setLimit(c: Category, sen: Long) {
         val v = sen.coerceAtLeast(0)
-        val undo = FakeBudgetStore.setLimit(c, v)
+        val undo = repo.setLimit(month, c, v)
         _toast.value = BudgetToast(nextToast++, c, v, undo)
     }
 
     /** Typing in a limit field: saved quietly (no toast for every keystroke). */
-    fun typeLimit(c: Category, text: String) { FakeBudgetStore.setLimit(c, BudgetMath.parseRm(text)) }
+    fun typeLimit(c: Category, text: String) { repo.setLimit(month, c, BudgetMath.parseRm(text)) }
 
     /** Saving a monthly amount sets the budget (Summary stops saying NOT SET). */
-    fun typeMonthly(text: String) = FakeBudgetStore.setMonthly(BudgetMath.parseRm(text))
+    fun typeMonthly(text: String) { repo.setMonthly(month, BudgetMath.parseRm(text)) }
 
     fun addToOther() = setLimit(Category.Other, BudgetMath.otherAfterAdding(state.value.budget))
 
-    fun setAlertAt80(on: Boolean) = FakeBudgetStore.setAlertAt80(on)
-    fun setSundaySummary(on: Boolean) = FakeBudgetStore.setSundaySummary(on)
+    fun setAlertAt80(on: Boolean) = repo.setAlertAt80(on)
+    fun setSundaySummary(on: Boolean) = repo.setSundaySummary(on)
 
     fun undo(t: BudgetToast) {
         if (_toast.value?.id != t.id) return

@@ -221,7 +221,7 @@ private fun FirstRun(state: SummaryUiState.FirstRun, actions: SummaryActions, on
     val c = SimplifyTheme.colors
     EmptySummaryCard(
         title = stringResource(R.string.summary_spent_in, state.monthName),
-        amount = "0.00",
+        amount = state.amount,
         budgetLabel = stringResource(R.string.summary_budget_label),
         notSetLabel = stringResource(R.string.summary_not_set),
         budgetValue = state.budget,

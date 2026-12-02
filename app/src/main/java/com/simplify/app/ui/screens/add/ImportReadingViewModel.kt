@@ -8,7 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
-import com.simplify.app.data.fake.FakePaymentRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.ui.components.StepState
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +50,8 @@ sealed interface ReadingEvent {
  * really finishes; the percent creeps forward while the AI works.
  */
 class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = Accounts.current
+
     private val _state = MutableStateFlow(ReadingUiState())
     val state: StateFlow<ReadingUiState> = _state.asStateFlow()
     val events = OneShotEvents<ReadingEvent>()
@@ -89,7 +91,7 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
 
         // 3. Sort by category, 4. strip wallet ID / phone number, 5. drop the PDF.
         _state.update { it.copy(current = ReadStep.Sort, percent = 86) }
-        val plan = ImportPlanner.plan(response, FakePaymentRepository.payments.value, name)
+        val plan = ImportPlanner.plan(response, repo.payments.value, name) // duplicates: the real data
         delay(350)
         _state.update { it.copy(current = ReadStep.Privacy, percent = 93) } // Privacy.cleanMerchant ran in plan()
         delay(350)

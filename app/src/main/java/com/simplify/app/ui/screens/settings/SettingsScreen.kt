@@ -35,10 +35,8 @@ import com.simplify.app.R
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.auth.AuthProvider
 import com.simplify.app.data.demo.DemoScenario
-import com.simplify.app.data.demo.DemoScenarioStore
-import com.simplify.app.data.fake.FakeBudgetStore
 import com.simplify.app.data.fake.FakeLogStatus
-import com.simplify.app.data.fake.FakePaymentRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.session.SessionMode
 import com.simplify.app.data.session.SessionStore
 import com.simplify.app.ui.components.ButtonKind
@@ -74,12 +72,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _exported = MutableStateFlow<Int?>(null)
     val exported: StateFlow<Int?> = _exported.asStateFlow()
 
-    /** "First run" shows a new account (no budget); the other states use the demo's budget. */
-    fun showScenario(scenario: DemoScenario) {
-        if (scenario == DemoScenario.FirstRun) FakeBudgetStore.clear()
-        else if (!FakeBudgetStore.budget.value.isSet) FakeBudgetStore.resetDemo()
-        DemoScenarioStore.set(scenario)
-    }
+    private val repo = Accounts.current
+    val payments = repo.payments
+
+    /** Demo account only: rebuilds it in that state (First run = empty, like a new account). */
+    fun showScenario(scenario: DemoScenario) = repo.applyScenario(scenario)
     fun setAutoLog(on: Boolean) = FakeLogStatus.setAutoLog(on)
 
     /** Demo: make every Simplify AI call fail, to show the error screens. */
@@ -89,7 +86,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun export(uri: Uri) {
-        val payments = FakePaymentRepository.payments.value
+        val payments = repo.payments.value
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.use { it.write(PaymentsCsv.build(payments).toByteArray()) }
@@ -121,7 +118,7 @@ fun SettingsRoute(
     val t = SimplifyTheme.type
     val session by SessionStore.session.collectAsStateWithLifecycle()
     val autoLogOn by FakeLogStatus.autoLogOn.collectAsStateWithLifecycle()
-    val payments by FakePaymentRepository.payments.collectAsStateWithLifecycle()
+    val payments by viewModel.payments.collectAsStateWithLifecycle()
     val aiOffline by viewModel.aiOffline.collectAsStateWithLifecycle()
     val exported by viewModel.exported.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -212,8 +209,10 @@ fun SettingsRoute(
             Modifier.fillMaxWidth().padding(top = 10.dp), kind = ButtonKind.Destructive, icon = R.drawable.ic_delete,
         )
 
-        // Demo data (for the judges)
+        // Demo data (for the judges). The states rebuild the demo account, so they are
+        // only offered there: a signed-in account's data is never replaced.
         SectionHeader(stringResource(R.string.settings_demo_data), Modifier.padding(top = 22.dp))
+        if (session.mode == SessionMode.Demo) {
         Text(
             stringResource(R.string.settings_demo_hint),
             style = t.bodySmall, color = c.textSecondary,
@@ -240,6 +239,7 @@ fun SettingsRoute(
                     }
                 }
             }
+        }
         }
         ToggleRow(
             stringResource(R.string.demo_ai_offline), aiOffline, viewModel::setAiOffline,

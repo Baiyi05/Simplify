@@ -6,8 +6,8 @@ import com.simplify.app.data.ai.AiApi
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.AiRequestBuilder
-import com.simplify.app.data.fake.FakePaymentRepository
-import com.simplify.app.data.fake.FakeSummaryData
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.ui.components.DayBar
@@ -77,12 +77,19 @@ object WeekMath {
     }
 }
 
-class InsightsViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel() {
-    private val start = WeekMath.lastWeekStart(FakeSummaryData.today)
-    private val _state = MutableStateFlow(InsightsUiState(WeekMath.numbers(FakePaymentRepository.payments.value, start)))
+class InsightsViewModel(
+    private val ai: AiApi = AiApiProvider.api,
+    private val repo: AccountRepository = Accounts.current,
+) : ViewModel() {
+    private val start = WeekMath.lastWeekStart(repo.today())
+    private val _state = MutableStateFlow(InsightsUiState(WeekMath.numbers(repo.payments.value, start)))
     val state: StateFlow<InsightsUiState> = _state.asStateFlow()
 
-    init { load() }
+    init {
+        load()
+        // The numbers and bars follow every change to the payments.
+        viewModelScope.launch { repo.payments.collect { p -> _state.update { it.copy(week = WeekMath.numbers(p, start)) } } }
+    }
 
     fun retry() {
         _state.update { it.copy(failed = false, notes = null) }
@@ -92,7 +99,7 @@ class InsightsViewModel(private val ai: AiApi = AiApiProvider.api) : ViewModel()
     private fun load() {
         viewModelScope.launch {
             try {
-                val r = ai.insights(AiRequestBuilder.insights(start, FakePaymentRepository.payments.value))
+                val r = ai.insights(AiRequestBuilder.insights(start, repo.payments.value))
                 _state.update { s ->
                     s.copy(notes = r.notes.map { n -> Note(Category.entries.firstOrNull { it.name == n.category } ?: Category.Other, n.text) })
                 }

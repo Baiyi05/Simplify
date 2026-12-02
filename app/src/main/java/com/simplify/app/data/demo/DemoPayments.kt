@@ -1,4 +1,4 @@
-package com.simplify.app.data.fake
+package com.simplify.app.data.demo
 
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Category.Bills
@@ -18,9 +18,9 @@ import java.time.LocalDateTime
  *  - the nine rows on the Spending board (17–24 Nov),
  *  - the Summary totals (Food 312.40, Grab 184.00, Shopping 150.00, Bills 100.00, Toll 96.20),
  *  - Last week 16–22 Nov = RM 309.40, 14 mamak visits, 3 earlier Shopee payments.
- * Unit-tested in FakePaymentsTest. Step 4 seeds Room from this list.
+ * Unit-tested in DemoPaymentsTest. DemoSeed puts them in the demo database.
  */
-object FakePayments {
+object DemoPayments {
     private var nextId = 1L
 
     private fun p(day: Int, h: Int, m: Int, merchant: String, sen: Long, cat: Category, src: PaymentSource = AutoLog, note: String = "") =

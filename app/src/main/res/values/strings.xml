@@ -79,7 +79,7 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_demo_data">Demo data</string>
-    <string name="settings_demo_hint">For the hackathon demo only. Shows Summary in each budget state.</string>
+    <string name="settings_demo_hint">For the hackathon demo only. Resets the demo account to each budget state.</string>
     <string name="demo_on_track">On track</string>
     <string name="demo_near_limit">Near limit</string>
     <string name="demo_over">Over</string>

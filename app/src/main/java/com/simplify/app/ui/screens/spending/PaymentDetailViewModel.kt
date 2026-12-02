@@ -2,7 +2,8 @@ package com.simplify.app.ui.screens.spending
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import com.simplify.app.data.fake.FakePaymentRepository
+import com.simplify.app.data.repo.AccountRepository
+import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.util.OneShotEvents
@@ -32,9 +33,12 @@ data class PaymentDetailUiState(
     val ruleSaved: Boolean = category != original.category && rule == RuleChoice.Always
 }
 
-class PaymentDetailViewModel(handle: SavedStateHandle) : ViewModel() {
+class PaymentDetailViewModel(
+    handle: SavedStateHandle,
+    private val repo: AccountRepository = Accounts.current,
+) : ViewModel() {
     private val id: Long = checkNotNull(handle.get<Long>(ARG_ID))
-    private val _state = MutableStateFlow(FakePaymentRepository.get(id)?.let { PaymentDetailUiState(it, dateChoice = choiceFor(it.time)) })
+    private val _state = MutableStateFlow(repo.get(id)?.let { PaymentDetailUiState(it, dateChoice = choiceFor(it.time)) })
 
     /** null when the payment no longer exists (deleted elsewhere). */
     val state: StateFlow<PaymentDetailUiState?> = _state.asStateFlow()
@@ -53,7 +57,7 @@ class PaymentDetailViewModel(handle: SavedStateHandle) : ViewModel() {
         s?.copy(
             category = c,
             rule = RuleChoice.Undecided,
-            earlierCount = FakePaymentRepository.othersToMove(s.original, c).size,
+            earlierCount = repo.othersToMove(s.original, c).size,
         )
     }
 
@@ -74,9 +78,9 @@ class PaymentDetailViewModel(handle: SavedStateHandle) : ViewModel() {
         if (finished) return
         val s = _state.value ?: return
         finished = true
-        val undoEdit = FakePaymentRepository.update(s.original.copy(category = s.category, time = s.time, note = s.note.trim()))
+        val undoEdit = repo.update(s.original.copy(category = s.category, time = s.time, note = s.note.trim()))
         val undoRule = if (s.rule == RuleChoice.Always && s.category != s.original.category) {
-            FakePaymentRepository.saveRule(s.original.merchant, s.category, s.moveEarlier)
+            repo.saveRule(s.original.merchant, s.category, s.moveEarlier)
         } else {
             {}
         }
@@ -89,7 +93,7 @@ class PaymentDetailViewModel(handle: SavedStateHandle) : ViewModel() {
         val s = _state.value ?: return
         finished = true
         _state.update { it?.copy(confirmDelete = false) }
-        FakePaymentRepository.delete(s.original.id)
+        repo.delete(s.original.id)
         done.send(Unit)
     }
 
