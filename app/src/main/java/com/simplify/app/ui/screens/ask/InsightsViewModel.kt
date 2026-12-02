@@ -107,16 +107,22 @@ class InsightsViewModel(
         loadJob?.cancel()
         _state.update { it.copy(failed = false, notes = if (request.transactions.isEmpty()) emptyList() else null) }
         if (request.transactions.isEmpty()) return
+        val epoch = repo.aiEpoch
         loadJob = viewModelScope.launch {
             try {
-                val r = ai.insights(request)
+                val cached = repo.cachedInsight(request)
+                val r = cached ?: ai.insights(request)
                 ensureActive()
+                if (cached == null) repo.cacheInsight(request, r, epoch)
+                ensureActive()
+                if (repo.aiEpoch != epoch) return@launch
                 _state.update { s ->
                     s.copy(notes = r.notes.map { n -> Note(Category.entries.firstOrNull { it.name == n.category } ?: Category.Other, n.text) })
                 }
             } catch (e: AiException) {
                 _state.update { it.copy(failed = true) }
-            }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { _state.update { it.copy(failed = true) } }
         }
     }
 }

@@ -44,4 +44,5 @@ data class BudgetBook(val months: Map<YearMonth, Budget> = emptyMap()) {
 }
 
 /** Per-account switches on the Budget screen. */
-data class AccountSettings(val alertAt80: Boolean = true, val sundaySummary: Boolean = true)
+data class AccountSettings(val alertAt80: Boolean = true, val sundaySummary: Boolean = true,
+    val autoLogEnabled: Boolean = false, val autoLogSince: Long = 0)

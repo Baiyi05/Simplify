@@ -149,6 +149,22 @@ fun SimplifyApp() {
 @Composable
 private fun SimplifyNavGraph() {
     val nav = rememberNavController()
+    val external by com.simplify.app.platform.AppEntryRequests.pending.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(external) {
+        val request = external ?: return@LaunchedEffect
+        val entries = com.simplify.app.platform.AppEntryRequests
+        when (request.action) {
+            entries.QUICK_ADD -> nav.navigate(Routes.QUICK_ADD) { launchSingleTop = true }
+            entries.SETUP -> nav.navigate(Routes.AUTOLOG_SETUP) { launchSingleTop = true }
+            entries.SPENDING -> nav.openTab(Tab.Spending)
+            entries.PAYMENT -> {
+                if (request.owner == entries.owner() && request.paymentId > 0 && com.simplify.app.data.repo.Accounts.current.get(request.paymentId) != null)
+                    nav.navigate(Routes.payment(request.paymentId)) { launchSingleTop = true }
+                else nav.openTab(Tab.Spending)
+            }
+        }
+        entries.consume(request)
+    }
     val items = tabItems()
     val bar: @Composable (Tab) -> Unit = { tab -> BottomNavBar(items, tab.ordinal, {}, placeholder = true) }
     val motion = SimplifyTheme.motion

@@ -22,4 +22,6 @@ class OneShotEvents<T : Any> {
     fun send(event: T) {
         channel.trySend(event)
     }
+
+    fun clearPending() { while (channel.tryReceive().isSuccess) { /* Drop obsolete account events. */ } }
 }

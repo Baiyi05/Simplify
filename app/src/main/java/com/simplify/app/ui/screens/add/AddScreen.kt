@@ -101,8 +101,8 @@ fun AddRoute(actions: AddActions, bottomBar: @Composable () -> Unit, viewModel: 
         SectionHeader(stringResource(R.string.add_log_as_you_pay), Modifier.padding(top = 16.dp))
         StatusRow(
             R.drawable.ic_bell, stringResource(R.string.add_autolog),
-            stringResource(if (s.autoLogOn) R.string.add_on else R.string.add_off),
-            stringResource(R.string.add_autolog_meta, s.caught, s.lastCaughtMinutes),
+            s.autoLogStatus ?: stringResource(if (s.autoLogOn) R.string.add_on else R.string.add_off),
+            s.autoLogMeta ?: stringResource(R.string.add_autolog_meta, s.caught, s.lastCaughtMinutes),
             tagStyle = if (s.autoLogOn) TagStyle.Positive else TagStyle.Muted,
             divider = true,
             action = { SecondaryButton(stringResource(R.string.add_manage), actions.openSettings) },

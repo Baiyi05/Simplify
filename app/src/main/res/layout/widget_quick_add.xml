@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:padding="12dp" android:background="@drawable/widget_receipt" android:contentDescription="Quickly add a payment in Simplify">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="SIMPLIFY" android:textColor="#173F33" android:textSize="10sp" android:fontFamily="monospace" android:letterSpacing="0.1"/>
+    <TextView android:id="@+id/widget_action" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="+ ADD PAYMENT" android:textColor="#173F33" android:textSize="15sp" android:textStyle="bold" android:fontFamily="sans-serif" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>

@@ -11,6 +11,21 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AccountDao {
+    @Query("SELECT * FROM notification_captures WHERE fingerprint = :fingerprint") suspend fun capture(fingerprint: String): NotificationCaptureEntity?
+    @Insert suspend fun insertCapture(capture: NotificationCaptureEntity)
+    @Query("SELECT COUNT(*) AS count, MAX(c.receivedAt) AS lastAt FROM notification_captures c INNER JOIN payments p ON p.id = c.paymentId")
+    fun observeCaptureStats(): Flow<CaptureStats>
+    @Query("DELETE FROM notification_captures") suspend fun clearCaptures()
+    @Query("SELECT * FROM ai_chat_turns ORDER BY rowid DESC LIMIT 200") fun observeChatHistory(): Flow<List<AiChatTurnEntity>>
+    @Query("SELECT * FROM ai_chat_turns ORDER BY rowid DESC LIMIT 200") suspend fun chatHistory(): List<AiChatTurnEntity>
+    @Insert suspend fun insertChatTurn(turn: AiChatTurnEntity)
+    @androidx.room.Update suspend fun updateChat(turn: AiChatTurnEntity): Int
+    @Query("UPDATE ai_chat_turns SET status = :status, responseJson = :response WHERE id = :id")
+    suspend fun updateChatTurn(id: String, status: String, response: String?): Int
+    @Query("SELECT * FROM ai_insights WHERE requestKey = :key") suspend fun insight(key: String): AiInsightEntity?
+    @Upsert suspend fun putInsight(insight: AiInsightEntity)
+    @Query("DELETE FROM ai_chat_turns") suspend fun clearChatHistory()
+    @Query("DELETE FROM ai_insights") suspend fun clearInsights()
     // ---- Payments, newest first ----
     @Query("SELECT * FROM payments ORDER BY time DESC, id DESC")
     fun observePayments(): Flow<List<PaymentEntity>>
@@ -66,6 +81,8 @@ interface AccountDao {
 
     @Transaction
     suspend fun clearAll() {
+        clearCaptures()
+        clearChatHistory(); clearInsights()
         clearPayments(); clearRules(); clearBudgets(); clearLimits(); clearSettings()
     }
 }

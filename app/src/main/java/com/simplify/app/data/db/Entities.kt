@@ -48,11 +48,14 @@ data class CategoryLimitEntity(val month: String, val category: Category, val li
 
 /** Per-account switches (single row). */
 @Entity(tableName = "account_settings")
-data class AccountSettingsEntity(@PrimaryKey val id: Int = 0, val alertAt80: Boolean = true, val sundaySummary: Boolean = true)
+data class AccountSettingsEntity(@PrimaryKey val id: Int = 0, val alertAt80: Boolean = true, val sundaySummary: Boolean = true,
+    @androidx.room.ColumnInfo(defaultValue = "0") val autoLogEnabled: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "0") val autoLogSince: Long = 0)
 
 /** Who is signed in (single row, app database). */
 @Entity(tableName = "session")
-data class SessionEntity(@PrimaryKey val id: Int = 0, val mode: String, val name: String)
+data class SessionEntity(@PrimaryKey val id: Int = 0, val mode: String, val name: String, val userId: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val captureSince: Long = 0)
 
 class Converters {
     @TypeConverter fun fromTime(t: LocalDateTime): String = t.format(TIME)
@@ -63,3 +66,24 @@ class Converters {
         val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
     }
 }
+
+/** One Ask exchange. Pending exchanges become retryable after reopening, never auto-resubmitted. */
+@Entity(tableName = "ai_chat_turns")
+data class AiChatTurnEntity(
+    @PrimaryKey val id: String,
+    val question: String,
+    val time: String,
+    val monthName: String,
+    val payments: Int,
+    val status: String,
+    val responseJson: String? = null,
+)
+
+/** An exact-input cache: changing any transaction produces a different request key. */
+@Entity(tableName = "ai_insights")
+data class AiInsightEntity(@PrimaryKey val requestKey: String, val weekStart: String, val responseJson: String)
+
+/** A deduplication tombstone survives Undo; notification text is never stored. */
+@Entity(tableName = "notification_captures")
+data class NotificationCaptureEntity(@PrimaryKey val fingerprint: String, val paymentId: Long, val receivedAt: Long)
+data class CaptureStats(val count: Int, val lastAt: Long?)

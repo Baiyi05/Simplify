@@ -186,7 +186,7 @@ class QuickAddViewModel(
                         source = source,
                     )
                 )
-                SpendingToasts.saved(Money.format(sen), s.category, undo)
+                SpendingToasts.saved(repo, Money.format(sen), s.category, undo)
                 _state.update { it.copy(saving = false) }
                 done.send(Unit)
             } catch (error: CancellationException) {

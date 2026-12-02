@@ -66,9 +66,7 @@ class AutoLogSetupViewModel : ViewModel() {
 fun AutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: AutoLogSetupViewModel = viewModel()) {
     val session by SessionStore.session.collectAsStateWithLifecycle()
     if (session.mode != SessionMode.Demo) {
-        ScreenScaffold(topBar = { ScreenHeader(stringResource(R.string.setup_title), onBack = onBack) }) {
-            WarningCallout(AnnotatedString(stringResource(R.string.automatic_features_unavailable)))
-        }
+        RealAutoLogSetupRoute(onBack, onDone)
         return
     }
     val step by viewModel.step.collectAsStateWithLifecycle()

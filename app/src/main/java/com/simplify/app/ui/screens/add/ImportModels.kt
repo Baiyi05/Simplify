@@ -79,6 +79,11 @@ object Privacy {
 
 /** Hand-off between the import screens (Add → Reading → Review / Couldn't read). */
 object ImportSession {
+    init {
+        com.simplify.app.data.session.AccountSessionEffects.register {
+            pendingUri = null; plan = null; failedFile = ""; failedKind = Kind.Statement
+        }
+    }
     enum class Kind { Statement, Screenshot }
 
     /** Set by Add just before opening Reading. */
@@ -90,6 +95,7 @@ object ImportSession {
 
 /** One-shot prefill for Quick add (from a screenshot). Taken once, then gone. */
 object QuickAddPrefill {
+    init { com.simplify.app.data.session.AccountSessionEffects.register { pending = null } }
     data class Prefill(val merchant: String, val amountSen: Long?, val category: Category?, val time: LocalDateTime?)
 
     private var pending: Prefill? = null

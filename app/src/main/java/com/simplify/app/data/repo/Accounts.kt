@@ -30,7 +30,8 @@ object Accounts {
     fun init(context: Context) {
         if (factory != null) return
         val app = context.applicationContext
-        factory = { name -> Room.databaseBuilder(app, AccountDatabase::class.java, name).build() }
+        factory = { name -> Room.databaseBuilder(app, AccountDatabase::class.java, name)
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3).build() }
     }
 
     /** Tests: in-memory or temporary databases. */
@@ -71,12 +72,14 @@ object Accounts {
         open = null
     }
 
+    fun isCurrent(repository: AccountRepository): Boolean = open?.second === repository
+
     /** Database file per account. Signed-in accounts are keyed by a hash, not the name itself. */
     internal fun fileFor(s: Session): String? = when (s.mode) {
         SessionMode.None -> null
         SessionMode.Demo -> "simplify-demo.db"
         SessionMode.Google -> "simplify-user-" + MessageDigest.getInstance("SHA-256")
-            .digest(s.name.trim().lowercase().toByteArray())
+            .digest((s.userId?.let { "supabase:$it" } ?: s.name.trim().lowercase()).toByteArray())
             .take(8).joinToString("") { "%02x".format(it) } + ".db"
     }
 }

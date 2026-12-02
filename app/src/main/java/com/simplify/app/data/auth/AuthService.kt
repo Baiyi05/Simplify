@@ -3,18 +3,20 @@ package com.simplify.app.data.auth
 import kotlinx.coroutines.delay
 import com.simplify.app.BuildConfig
 
-data class User(val name: String)
+data class User(val name: String, val id: String? = null)
 
 /**
- * Sign-in. A teammate builds the real Google sign-in behind this interface;
- * until then [FakeAuthService] stands in.
+ * Google identity verified by Supabase. FakeAuthService is only for explicit demos/tests.
  */
 interface AuthService {
     val available: Boolean get() = true
     /** Shows Google sign-in and returns the signed-in user, or throws if cancelled/failed. */
     suspend fun signInWithGoogle(): User
     suspend fun signOut()
+    suspend fun restoreUser(): User? = null
 }
+
+class SignInCancelledException : Exception("Sign-in cancelled")
 
 /** Never pretend to authenticate a production user while OAuth is not configured. */
 class UnconfiguredAuthService : AuthService {
@@ -35,5 +37,18 @@ class FakeAuthService(private val delayMs: Long = 1_200) : AuthService {
 
 /** The one place that picks the implementation. */
 object AuthProvider {
-    val auth: AuthService by lazy { if (BuildConfig.USE_FAKE_AUTH) FakeAuthService() else UnconfiguredAuthService() }
+    private var currentActivity = java.lang.ref.WeakReference<android.app.Activity>(null)
+    var auth: AuthService = if (BuildConfig.USE_FAKE_AUTH) FakeAuthService() else UnconfiguredAuthService()
+        private set
+
+    fun attach(activity: android.app.Activity) {
+        currentActivity = java.lang.ref.WeakReference(activity)
+        if (auth is UnconfiguredAuthService && AuthConfig.configured) {
+            auth = SupabaseAuthService(activity.applicationContext) { currentActivity.get() }
+        }
+    }
+
+    fun detach(activity: android.app.Activity) {
+        if (currentActivity.get() === activity) currentActivity.clear()
+    }
 }

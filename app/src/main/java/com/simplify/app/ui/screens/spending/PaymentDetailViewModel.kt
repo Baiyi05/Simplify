@@ -93,7 +93,7 @@ class PaymentDetailViewModel @JvmOverloads constructor(
                 rememberRule = s.rule == RuleChoice.Always && s.category != s.original.category,
                 moveEarlier = s.moveEarlier,
             )
-            SpendingToasts.edited(s.original.merchant, undo)
+            SpendingToasts.edited(repo, s.original.merchant, undo)
         }
     }
 

@@ -52,8 +52,9 @@ class ImportReviewViewModel(private val repo: AccountRepository = Accounts.curre
         viewModelScope.launch {
             try {
                 val undo = repo.addAllConfirmed(payments)
+                if (!Accounts.isCurrent(repo)) return@launch
                 ImportSession.plan = null
-                SpendingToasts.imported(payments.size, payments.map { it.category }.distinct().size, undo)
+                SpendingToasts.imported(repo, payments.size, payments.map { it.category }.distinct().size, undo)
                 done.send(Unit)
             } catch (error: CancellationException) {
                 throw error
@@ -65,6 +66,6 @@ class ImportReviewViewModel(private val repo: AccountRepository = Accounts.curre
     }
 
     fun cancel() {
-        ImportSession.plan = null
+        if (Accounts.isCurrent(repo)) ImportSession.plan = null
     }
 }

@@ -22,12 +22,24 @@ android {
         buildConfigField("String", "AI_BASE_URL", "\"$aiUrl\"")
         buildConfigField("boolean", "USE_FAKE_AI", providers.gradleProperty("useFakeAi").orElse("false").get().toBooleanStrict().toString())
         buildConfigField("boolean", "USE_FAKE_AUTH", providers.gradleProperty("useFakeAuth").orElse("false").get().toBooleanStrict().toString())
+        // Public client configuration; never put a Google secret or service_role key here.
+        val authDefaults = mapOf(
+            "SUPABASE_URL" to "https://ksnoxuwwckgghfzkiroj.supabase.co",
+            "SUPABASE_PUBLISHABLE_KEY" to "sb_publishable_lJR10gdtP3BoNkSI6WINQQ_Es8NOaw6",
+            "GOOGLE_WEB_CLIENT_ID" to "791818620495-51m0867sjjbm23pjkmskviamu7bu16ao.apps.googleusercontent.com",
+        )
+        authDefaults.forEach { (key, default) ->
+            val value = providers.gradleProperty(key).orElse(default).get()
+                .replace("\\", "\\\\").replace("\"", "\\\"")
+            buildConfigField("String", key, "\"$value\"")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
+            proguardFiles("proguard-rules.pro")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -48,6 +60,12 @@ android {
 }
 
 dependencies {
+    implementation(libs.supabase.auth)
+    implementation(libs.ktor.client.android)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
+    testImplementation(libs.ktor.client.mock)
     implementation(libs.okhttp)
     implementation(libs.moshi.kotlin)
     testImplementation(libs.okhttp.mockwebserver)

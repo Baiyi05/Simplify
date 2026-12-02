@@ -5,8 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Auto-log and widget status (Add tab, Settings). Fake until step 5
- * (NotificationListenerService) and step 6 (Glance widget) report the real state.
+ * Explicit demo-account status only. Real accounts use AutoLogRuntime and Room capture receipts.
  */
 object FakeLogStatus {
     private var demo = false

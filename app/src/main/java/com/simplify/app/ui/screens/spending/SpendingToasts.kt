@@ -27,11 +27,22 @@ sealed interface SpendingToast {
  */
 object SpendingToasts {
     val events = OneShotEvents<SpendingToast>()
+    init { com.simplify.app.data.session.AccountSessionEffects.register(events::clearPending) }
     private var nextId = 1L
 
     fun saved(amount: String, category: Category, undo: () -> Unit) = events.send(SpendingToast.Saved(nextId++, amount, category, undo))
     fun edited(merchant: String, undo: () -> Unit) = events.send(SpendingToast.Edited(nextId++, merchant, undo))
     fun imported(count: Int, categories: Int, undo: () -> Unit) = events.send(SpendingToast.Imported(nextId++, count, categories, undo))
+
+    fun saved(owner: com.simplify.app.data.repo.AccountRepository, amount: String, category: Category, undo: () -> Unit) {
+        if (com.simplify.app.data.repo.Accounts.isCurrent(owner)) saved(amount, category, undo)
+    }
+    fun edited(owner: com.simplify.app.data.repo.AccountRepository, merchant: String, undo: () -> Unit) {
+        if (com.simplify.app.data.repo.Accounts.isCurrent(owner)) edited(merchant, undo)
+    }
+    fun imported(owner: com.simplify.app.data.repo.AccountRepository, count: Int, categories: Int, undo: () -> Unit) {
+        if (com.simplify.app.data.repo.Accounts.isCurrent(owner)) imported(count, categories, undo)
+    }
 }
 
 /**

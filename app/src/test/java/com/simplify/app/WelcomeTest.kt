@@ -101,6 +101,28 @@ class WelcomeTest {
         assertEquals(SessionMode.None, SessionStore.session.value.mode)
     }
 
+    @Test fun googleCancellationIsNotShownAsLoginFailure() = runTest(dispatcher) {
+        val vm = welcome(object : AuthService {
+            override suspend fun signInWithGoogle(): User = throw com.simplify.app.data.auth.SignInCancelledException()
+            override suspend fun signOut() = Unit
+        })
+        vm.continueWithGoogle()
+        advanceUntilIdle()
+        assertEquals(WelcomeUiState(), vm.state.value)
+        assertEquals(SessionMode.None, SessionStore.session.value.mode)
+    }
+
+    @Test fun verifiedGoogleUserIdIsStoredWithProfile() = runTest(dispatcher) {
+        val uid = "18d873d6-41f5-4be5-a50e-7bf4a6e79543"
+        val vm = welcome(object : AuthService {
+            override suspend fun signInWithGoogle() = User("Google name", uid)
+            override suspend fun signOut() = Unit
+        })
+        vm.continueWithGoogle()
+        advanceUntilIdle()
+        assertEquals(uid, SessionStore.session.value.userId)
+    }
+
     @Test fun unconfiguredGoogleCannotPretendToAuthenticate_andDemoStillOpens() = runTest(dispatcher) {
         val vm = welcome(com.simplify.app.data.auth.UnconfiguredAuthService())
         assertEquals(false, vm.signInAvailable)

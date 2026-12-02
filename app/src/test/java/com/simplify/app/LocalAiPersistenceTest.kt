@@ -1,0 +1,227 @@
+package com.simplify.app
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.simplify.app.data.ai.*
+import com.simplify.app.data.db.*
+import com.simplify.app.data.model.*
+import com.simplify.app.data.repo.Accounts
+import com.simplify.app.data.session.*
+import com.simplify.app.ui.screens.add.*
+import com.simplify.app.ui.screens.ask.*
+import com.simplify.app.ui.screens.spending.SpendingToasts
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LocalAiPersistenceTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val stores = mutableListOf<ViewModelStore>()
+    private val uid = "18d873d6-41f5-4be5-a50e-7bf4a6e79543"
+    private val otherUid = "2b5a2bab-897a-4398-967e-d9ccbd77522c"
+    private val storage = object : SessionStorage {
+        var saved = Session(SessionMode.None)
+        override fun read() = saved
+        override fun write(s: Session) { saved = s }
+    }
+    private val reply = AskResponse("Saved local answer", "RM 12.50", listOf(TableRowDto("Food", 12.5)), 0)
+
+    private fun open() {
+        Accounts.initForTests { name -> Room.databaseBuilder(context, AccountDatabase::class.java, folder.root.resolve(name).path)
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3).build() }
+        SessionStore.start(storage)
+    }
+    private fun <T : ViewModel> keep(vm: T): T = vm.also {
+        stores += ViewModelStore().apply { put(UUID.randomUUID().toString(), vm) }
+    }
+    private fun closeScreens() { stores.forEach { it.clear() }; stores.clear() }
+    private fun restart() { closeScreens(); Accounts.closeCurrent(); open() }
+    private suspend fun <T> StateFlow<T>.await(ok: (T) -> Boolean): T = withTimeout(5_000) { first(ok) }
+
+    @Before fun setup() { Dispatchers.setMain(dispatcher); open(); SessionStore.signedIn("Same name", uid) }
+    @After fun teardown() { closeScreens(); SessionStore.signOut(); Accounts.closeCurrent(); Dispatchers.resetMain() }
+
+    @Test fun askAnswersSurviveRestartAndOpeningNeverCallsAi() = runBlocking {
+        var calls = 0
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun ask(request: AskRequest): AskResponse { calls++; return reply }
+        }
+        val vm = keep(AskViewModel(ai))
+        vm.send("My spending?")
+        vm.state.await { it.items.any { item -> item is ChatItem.Answer } }
+        restart()
+        val restored = keep(AskViewModel(ai))
+        val answer = restored.state.value.items.filterIsInstance<ChatItem.Answer>().single()
+        assertEquals(reply.answer, answer.text)
+        assertEquals(reply.highlight, answer.highlight)
+        assertEquals("12.50", answer.table.single().value)
+        assertEquals(1, calls)
+        assertEquals(uid, SessionStore.session.value.userId)
+    }
+
+    @Test fun failedAndInterruptedQuestionsRemainRetryableWithoutDuplicatingTurns() = runBlocking {
+        var calls = 0
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun ask(request: AskRequest): AskResponse {
+                calls++
+                if (calls == 1) throw AiException("offline")
+                return reply
+            }
+        }
+        val vm = keep(AskViewModel(ai))
+        vm.send("Retry this")
+        vm.state.await { !it.busy && it.items.lastOrNull() is ChatItem.Failed }
+        restart()
+        val restored = keep(AskViewModel(ai))
+        assertTrue(restored.state.value.items.last() is ChatItem.Failed)
+        assertEquals(1, calls)
+        restored.retry()
+        restored.state.await { it.items.lastOrNull() is ChatItem.Answer }
+        assertEquals(1, Accounts.current.chatHistory.value.size)
+        assertEquals(2, calls)
+
+        val blocked = object : AiApi by FakeAiApi(0) {
+            override suspend fun ask(request: AskRequest): AskResponse = awaitCancellation()
+        }
+        val pending = keep(AskViewModel(blocked))
+        pending.send("Interrupted")
+        Accounts.current.chatHistory.await { it.lastOrNull()?.question == "Interrupted" }
+        restart()
+        val recovered = keep(AskViewModel(ai))
+        assertTrue(recovered.state.value.items.last() is ChatItem.Failed)
+        assertFalse(recovered.state.value.busy)
+        assertEquals(2, calls)
+    }
+
+    @Test fun retryingAnOlderFailedQuestionPreservesTheNewerAnswerAndOrder() = runBlocking {
+        var calls = 0
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun ask(request: AskRequest): AskResponse {
+                calls++
+                if (calls == 1) throw AiException("offline")
+                return reply.copy(answer = "Answer: ${request.question}")
+            }
+        }
+        val vm = keep(AskViewModel(ai))
+        vm.send("Older")
+        val failed = vm.state.await { !it.busy && it.items.lastOrNull() is ChatItem.Failed }.items.last() as ChatItem.Failed
+        vm.send("Newer")
+        vm.state.await { !it.busy && it.items.lastOrNull() is ChatItem.Answer }
+        vm.retry(failed.key)
+        val done = vm.state.await { it.items.filterIsInstance<ChatItem.Answer>().size == 2 }
+        assertEquals(listOf("Answer: Older", "Answer: Newer"), done.items.filterIsInstance<ChatItem.Answer>().map { it.text })
+        assertEquals(2, Accounts.current.chatHistory.value.size)
+        assertEquals(3, calls)
+    }
+
+    @Test fun insightsAreCachedOnDiskAndChangingTransactionsRegeneratesThem() = runBlocking {
+        var calls = 0
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun insights(request: InsightsRequest): InsightsResponse {
+                calls++; return InsightsResponse(listOf(InsightNoteDto("Food", "analysis-$calls")))
+            }
+        }
+        val repo = Accounts.current
+        val day = WeekMath.lastWeekStart(repo.today()).atTime(12, 0)
+        repo.addConfirmed(Payment(0, "Cafe", 1000, Category.Food, day, "", PaymentSource.Manual))
+        repo.payments.await { it.size == 1 }
+        val vm = keep(InsightsViewModel(ai))
+        vm.state.await { it.notes?.firstOrNull()?.text == "analysis-1" }
+        restart()
+        val restored = keep(InsightsViewModel(ai))
+        restored.state.await { it.notes?.firstOrNull()?.text == "analysis-1" }
+        assertEquals(1, calls)
+        val payment = Accounts.current.payments.value.single().copy(amountSen = 2000)
+        Accounts.current.updateConfirmed(payment, false, false)
+        restored.state.await { it.notes?.firstOrNull()?.text == "analysis-2" }
+        assertEquals(2, calls)
+    }
+
+    @Test fun switchingSameNamedUsersIsolatesHistoryCachesDraftsAndLateToasts() = runBlocking {
+        val old = Accounts.current
+        old.beginChat(AiChatTurnEntity("one", "Private question", "12:00", "DECEMBER", 0, "complete", LocalAiCodec.encode(reply)), old.aiEpoch)
+        val request = InsightsRequest("2026-11-23", listOf(TransactionDto("2026-11-23", "Cafe", 10.0, "Food")))
+        old.cacheInsight(request, InsightsResponse(listOf(InsightNoteDto("Food", "Private analysis"))), old.aiEpoch)
+        ImportSession.pendingUri = Uri.parse("content://private/statement")
+        ImportSession.plan = ImportPlan("private.pdf", emptyList(), emptyList(), emptyList())
+        QuickAddPrefill.set(QuickAddPrefill.Prefill("Private merchant", 1000, Category.Food, null))
+        SpendingToasts.saved("10.00", Category.Food) {}
+        AskRequests.events.send("Private question")
+        val generation = SessionStore.generation
+        SessionStore.signedIn("Same name", otherUid)
+        assertTrue(Accounts.current.chatHistory.value.isEmpty())
+        assertNull(Accounts.current.cachedInsight(request))
+        assertNull(ImportSession.plan)
+        assertNull(ImportSession.pendingUri)
+        assertNull(QuickAddPrefill.take())
+        assertNotEquals(generation, SessionStore.generation)
+        SpendingToasts.saved(old, "10.00", Category.Food) {}
+        assertNull(withTimeoutOrNull(100) { SpendingToasts.events.flow.first() })
+        assertNull(withTimeoutOrNull(100) { AskRequests.events.flow.first() })
+        SessionStore.signedIn("Renamed", uid)
+        assertEquals("Private question", Accounts.current.chatHistory.value.single().question)
+        assertNotNull(Accounts.current.cachedInsight(request))
+    }
+
+    @Test fun deletingAccountDataCannotBeUndoneByAnInFlightAiResponse() = runBlocking {
+        val gate = CompletableDeferred<AskResponse>()
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun ask(request: AskRequest): AskResponse = gate.await()
+        }
+        val repo = Accounts.current
+        val epoch = repo.aiEpoch
+        val vm = keep(AskViewModel(ai))
+        vm.send("Delete while waiting")
+        repo.chatHistory.await { it.isNotEmpty() }
+        repo.clearAllConfirmed()
+        gate.complete(reply)
+        vm.state.await { !it.busy && it.items.none { row -> row is ChatItem.Answer || row is ChatItem.Question } }
+        val request = InsightsRequest("2026-11-23", emptyList())
+        repo.cacheInsight(request, InsightsResponse(emptyList()), epoch)
+        assertNull(repo.cachedInsight(request))
+        restart()
+        assertTrue(Accounts.current.chatHistory.value.isEmpty())
+    }
+
+    @Test fun existingVersionOneLedgerMigratesWithoutLosingPayments() = runBlocking {
+        val path = folder.root.resolve("legacy.db")
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
+            db.execSQL("CREATE TABLE payments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, merchant TEXT NOT NULL, merchantKey TEXT NOT NULL, amountSen INTEGER NOT NULL, category TEXT NOT NULL, time TEXT NOT NULL, note TEXT NOT NULL, source TEXT NOT NULL)")
+            db.execSQL("CREATE INDEX index_payments_time ON payments(time)")
+            db.execSQL("CREATE INDEX index_payments_merchantKey ON payments(merchantKey)")
+            db.execSQL("CREATE TABLE category_rules (merchantKey TEXT NOT NULL PRIMARY KEY, category TEXT NOT NULL)")
+            db.execSQL("CREATE TABLE category_limits (month TEXT NOT NULL, category TEXT NOT NULL, limitSen INTEGER, PRIMARY KEY(month, category))")
+            db.execSQL("CREATE TABLE month_budgets (month TEXT NOT NULL PRIMARY KEY, monthlySen INTEGER)")
+            db.execSQL("CREATE TABLE account_settings (id INTEGER NOT NULL PRIMARY KEY, alertAt80 INTEGER NOT NULL, sundaySummary INTEGER NOT NULL)")
+            db.execSQL("INSERT INTO payments VALUES (1, 'Existing Cafe', 'existing cafe', 1250, 'Food', '2026-12-01 12:00:00', '', 'Manual')")
+            db.version = 1
+        }
+        val db = Room.databaseBuilder(context, AccountDatabase::class.java, path.path)
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3).build()
+        try {
+            assertEquals(1250L, db.dao().payments().single().amountSen)
+            db.dao().insertChatTurn(AiChatTurnEntity("new", "Still works", "12:00", "DECEMBER", 1, "pending"))
+            assertEquals("Still works", db.dao().chatHistory().single().question)
+        } finally { db.close() }
+    }
+}

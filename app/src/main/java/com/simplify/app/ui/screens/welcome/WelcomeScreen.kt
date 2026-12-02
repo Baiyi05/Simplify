@@ -78,6 +78,9 @@ class WelcomeViewModel(
         signIn = viewModelScope.launch {
             val user = try {
                 withTimeout(timeoutMs) { auth.signInWithGoogle() }
+            } catch (e: com.simplify.app.data.auth.SignInCancelledException) {
+                _state.value = WelcomeUiState()
+                return@launch
             } catch (e: TimeoutCancellationException) {
                 null
             } catch (e: CancellationException) {
@@ -87,7 +90,7 @@ class WelcomeViewModel(
                 null
             }
             if (user == null) _state.value = WelcomeUiState(failed = true)
-            else SessionStore.signedIn(user.name) // resets this screen via init's collector
+            else SessionStore.signedIn(user.name, user.id) // resets this screen via init's collector
         }
     }
 
@@ -104,7 +107,7 @@ class WelcomeViewModel(
     }
 
     companion object {
-        const val SIGN_IN_TIMEOUT_MS = 30_000L
+        const val SIGN_IN_TIMEOUT_MS = 120_000L
     }
 }
 

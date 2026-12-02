@@ -138,7 +138,7 @@ fun AskRoute(
                         boldLead(stringResource(R.string.ask_error_lead), stringResource(R.string.ask_error_rest)),
                         Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                         actionLabel = stringResource(R.string.ask_retry),
-                        onAction = viewModel::retry,
+                        onAction = { viewModel.retry(item.key) },
                     )
                 }
             }

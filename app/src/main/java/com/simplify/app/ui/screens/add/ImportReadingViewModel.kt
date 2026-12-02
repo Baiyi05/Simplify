@@ -67,6 +67,7 @@ sealed interface ReadingEvent {
  * The password goes straight from [unlock] to PdfBox: never kept in state, saved or logged.
  */
 class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
+    private val ownerGeneration = SessionStore.generation
     private val repo = Accounts.current
 
     private val _state = MutableStateFlow(ReadingUiState())
@@ -144,6 +145,7 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         // 3. Sort by category, 4. strip wallet ID / phone number, 5. drop the PDF.
+        SessionStore.requireGeneration(ownerGeneration)
         _state.update { it.copy(current = ReadStep.Sort, percent = 86) }
         val plan = ImportPlanner.plan(response, repo.payments.value, name, repo::categoryRuleFor)
         delay(Motion.READ_STEP)
@@ -151,14 +153,17 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
         delay(Motion.READ_STEP)
         _state.update { it.copy(current = ReadStep.DeletePdf, percent = 97) }
         pdf = null // never written to storage; this was the only copy
+        SessionStore.requireGeneration(ownerGeneration)
         ImportSession.pendingUri = null
         delay(Motion.READ_STEP_SHORT)
         _state.update { it.copy(finished = true, percent = 100) }
+        SessionStore.requireGeneration(ownerGeneration)
         ImportSession.plan = plan
         events.send(ReadingEvent.Review)
     }
 
     private fun fail(name: String) {
+        SessionStore.requireGeneration(ownerGeneration)
         ImportSession.pendingUri = null
         ImportSession.failedFile = name
         ImportSession.failedKind = ImportSession.Kind.Statement
@@ -169,6 +174,6 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
     fun cancel() {
         job.cancel()
         passwords.close()
-        ImportSession.pendingUri = null
+        if (ownerGeneration == SessionStore.generation) ImportSession.pendingUri = null
     }
 }

@@ -3,6 +3,11 @@ package com.simplify.app.data.repo
 import android.util.Log
 import androidx.room.withTransaction
 import com.simplify.app.data.db.AccountDatabase
+import com.simplify.app.data.db.AiChatTurnEntity
+import com.simplify.app.data.db.AiInsightEntity
+import com.simplify.app.data.ai.InsightsRequest
+import com.simplify.app.data.ai.InsightsResponse
+import com.simplify.app.data.ai.LocalAiCodec
 import com.simplify.app.data.db.AccountSettingsEntity
 import com.simplify.app.data.db.CategoryLimitEntity
 import com.simplify.app.data.db.CategoryRuleEntity
@@ -47,6 +52,64 @@ class AccountRepository internal constructor(
 ) {
     private val dao = db.dao()
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    val captureStats = dao.observeCaptureStats().stateIn(scope, SharingStarted.Eagerly, com.simplify.app.data.db.CaptureStats(0, null))
+
+    suspend fun setAutoLogEnabled(enabled: Boolean, since: Long = System.currentTimeMillis()) {
+        submit {
+            val settings = dao.settings() ?: AccountSettingsEntity()
+            dao.putSettings(settings.copy(autoLogEnabled = enabled,
+                autoLogSince = if (enabled && !settings.autoLogEnabled) since else settings.autoLogSince))
+        }.await()
+    }
+
+    /** Persist payment and deduplication receipt atomically. Replayed or disabled events do nothing. */
+    suspend fun captureNotification(fingerprint: String, payment: Payment, postedAt: Long, generation: Long, eventAt: Long = postedAt): Payment? = submit {
+        db.withTransaction {
+            val settings = dao.settings()
+            if (generation != com.simplify.app.data.session.SessionStore.generation || settings?.autoLogEnabled != true ||
+                postedAt < settings.autoLogSince || eventAt < settings.autoLogSince || dao.capture(fingerprint) != null) return@withTransaction null
+            val id = dao.insert(PaymentEntity.of(payment, keepId = false))
+            dao.insertCapture(com.simplify.app.data.db.NotificationCaptureEntity(fingerprint, id, postedAt))
+            payment.copy(id = id)
+        }
+    }.await()
+
+    suspend fun undoCapture(fingerprint: String, paymentId: Long): Boolean = submit {
+        db.withTransaction {
+            if (dao.capture(fingerprint)?.paymentId != paymentId) return@withTransaction false
+            if (dao.payment(paymentId)?.source != com.simplify.app.data.model.PaymentSource.AutoLog) return@withTransaction false
+            dao.delete(paymentId)
+            true // Keep the receipt so a reposted notification cannot resurrect the payment.
+        }
+    }.await()
+    @Volatile var aiEpoch: Long = 0
+        private set
+
+    val chatHistory = dao.observeChatHistory().map { it.asReversed() }.stateIn(scope, SharingStarted.Eagerly,
+        runBlocking(Dispatchers.IO) { dao.chatHistory().asReversed() })
+
+    suspend fun beginChat(turn: AiChatTurnEntity, epoch: Long) {
+        submit {
+            check(epoch == aiEpoch) { "Account data was cleared" }
+            dao.insertChatTurn(turn)
+        }.await()
+    }
+
+    suspend fun finishChat(id: String, status: String, response: String?, epoch: Long): Boolean =
+        submit { if (epoch == aiEpoch) dao.updateChatTurn(id, status, response) > 0 else false }.await()
+
+    suspend fun retryChat(turn: AiChatTurnEntity, epoch: Long): Boolean =
+        submit { if (epoch == aiEpoch) dao.updateChat(turn) > 0 else false }.await()
+
+    suspend fun cachedInsight(request: InsightsRequest): InsightsResponse? =
+        LocalAiCodec.insights(dao.insight(LocalAiCodec.key(request))?.responseJson)
+
+    suspend fun cacheInsight(request: InsightsRequest, result: InsightsResponse, epoch: Long) {
+        submit {
+            if (epoch == aiEpoch) dao.putInsight(AiInsightEntity(
+                LocalAiCodec.key(request), request.week_start, LocalAiCodec.encode(result)))
+        }.await()
+    }
 
     init {
         scope.launch {
@@ -261,11 +324,11 @@ class AccountRepository internal constructor(
     // ---- Whole account ----
 
     /** Settings › Delete all my data: this account only. */
-    fun clearAll() = write { dao.clearAll() }
-    suspend fun clearAllConfirmed() { submit { dao.clearAll() }.await() }
+    fun clearAll() = write { dao.clearAll(); aiEpoch++ }
+    suspend fun clearAllConfirmed() { submit { dao.clearAll(); aiEpoch++ }.await() }
 
     /** Demo account: rebuild it in [scenario] (Settings › Demo data). */
-    fun applyScenario(scenario: DemoScenario) = write { seed(db, scenario) }
+    fun applyScenario(scenario: DemoScenario) = write { seed(db, scenario); aiEpoch++ }
 
     /** "Try the demo account" again on an open demo account: refill it if it was emptied. */
     internal suspend fun seedIfEmptyNow() {
@@ -333,6 +396,6 @@ class AccountRepository internal constructor(
         }
 
         fun AccountSettingsEntity?.toModel() =
-            this?.let { AccountSettings(it.alertAt80, it.sundaySummary) } ?: AccountSettings()
+            this?.let { AccountSettings(it.alertAt80, it.sundaySummary, it.autoLogEnabled, it.autoLogSince) } ?: AccountSettings()
     }
 }

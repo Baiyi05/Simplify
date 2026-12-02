@@ -78,13 +78,25 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _deleteFailed = MutableStateFlow(false)
     val deleteFailed: StateFlow<Boolean> = _deleteFailed.asStateFlow()
     private var deleting = false
+    private var signingOut = false
+    private val _autoLogFailed = MutableStateFlow(false)
+    val autoLogFailed = _autoLogFailed.asStateFlow()
 
     private val repo = Accounts.current
     val payments = repo.payments
 
     /** Demo account only: rebuilds it in that state (First run = empty, like a new account). */
     fun showScenario(scenario: DemoScenario) = repo.applyScenario(scenario)
-    fun setAutoLog(on: Boolean) = FakeLogStatus.setAutoLog(on)
+    fun setAutoLog(on: Boolean) {
+        if (SessionStore.session.value.mode == SessionMode.Demo) { FakeLogStatus.setAutoLog(on); return }
+        viewModelScope.launch {
+            try {
+                _autoLogFailed.value = false
+                com.simplify.app.data.autolog.AutoLogRuntime.setEnabled(getApplication(), on)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { _autoLogFailed.value = true }
+        }
+    }
 
     /** Demo: make every Simplify AI call fail, to show the error screens. */
     fun setAiOffline(offline: Boolean) {
@@ -115,8 +127,14 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun clearExported() { _exported.value = null }
 
     fun signOut() {
-        viewModelScope.launch { AuthProvider.auth.signOut() }
-        SessionStore.signOut()
+        if (signingOut) return
+        signingOut = true
+        viewModelScope.launch {
+            try { AuthProvider.auth.signOut() }
+            catch (error: CancellationException) { throw error }
+            catch (_: Exception) { /* Always leave the local account, including when offline. */ }
+            finally { SessionStore.signOut() }
+        }
     }
 
     fun deleteAll(onDeleted: () -> Unit) {
@@ -146,7 +164,10 @@ fun SettingsRoute(
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     val session by SessionStore.session.collectAsStateWithLifecycle()
-    val autoLogOn by FakeLogStatus.autoLogOn.collectAsStateWithLifecycle()
+    val demoAutoLogOn by FakeLogStatus.autoLogOn.collectAsStateWithLifecycle()
+    val autoStatus by com.simplify.app.data.autolog.AutoLogRuntime.status.collectAsStateWithLifecycle()
+    val autoLogOn = if (session.mode == SessionMode.Demo) demoAutoLogOn else autoStatus.enabled
+    val autoLogFailed by viewModel.autoLogFailed.collectAsStateWithLifecycle()
     val payments by viewModel.payments.collectAsStateWithLifecycle()
     val aiOffline by viewModel.aiOffline.collectAsStateWithLifecycle()
     val exported by viewModel.exported.collectAsStateWithLifecycle()
@@ -184,7 +205,7 @@ fun SettingsRoute(
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
                 val google = session.mode == SessionMode.Google
                 OneLineText(if (google) session.name else stringResource(R.string.settings_demo_account), t.bodyStrong, c.text)
-                OneLineText(stringResource(if (google && AuthProvider.auth.available) R.string.settings_signed_in_google
+                OneLineText(stringResource(if (google && session.userId != null) R.string.settings_signed_in_google
                     else if (google) R.string.settings_local_profile else R.string.settings_no_sign_in), t.meta, c.textSecondary)
             }
             SecondaryButton(stringResource(R.string.settings_sign_out), viewModel::signOut)
@@ -192,19 +213,21 @@ fun SettingsRoute(
 
         // Auto-log
         SectionHeader(stringResource(R.string.settings_autolog), Modifier.padding(top = 18.dp))
-        if (session.mode != SessionMode.Demo) {
-            com.simplify.app.ui.components.WarningCallout(AnnotatedString(stringResource(R.string.automatic_features_unavailable)))
-        }
-        ToggleRow(stringResource(R.string.settings_read_tng), autoLogOn, viewModel::setAutoLog, divider = true)
-        if (autoLogOn) {
+        ToggleRow(stringResource(R.string.settings_read_tng), autoLogOn, { enabled ->
+            if (enabled && session.mode != SessionMode.Demo && (!autoStatus.access || session.userId == null)) onCheckSetup()
+            else viewModel.setAutoLog(enabled)
+        }, divider = true)
+        if (autoLogFailed) com.simplify.app.ui.components.WarningCallout(AnnotatedString("Couldn't save the auto-log setting. Try again."))
+        if (autoLogOn && (session.mode == SessionMode.Demo || autoStatus.listening)) {
             StatusRow(
                 R.drawable.ic_bell, stringResource(R.string.settings_working), stringResource(R.string.settings_ok),
-                stringResource(R.string.settings_last_caught, FakeLogStatus.LAST_CAUGHT_MINUTES_AGO), divider = true,
+                if (session.mode == SessionMode.Demo) stringResource(R.string.settings_last_caught, FakeLogStatus.LAST_CAUGHT_MINUTES_AGO)
+                    else "${autoStatus.captured} payments saved · ${autoStatus.message}", divider = true,
             )
         } else {
             StatusRow(
-                R.drawable.ic_bell, stringResource(R.string.settings_paused), stringResource(R.string.settings_off),
-                stringResource(R.string.settings_not_reading), tagStyle = TagStyle.Muted, divider = true,
+                R.drawable.ic_bell, if (autoLogOn) "Waiting for Android" else stringResource(R.string.settings_paused), if (autoLogOn) "WAITING" else stringResource(R.string.settings_off),
+                if (autoLogOn) "Open setup to reconnect the listener." else stringResource(R.string.settings_not_reading), tagStyle = TagStyle.Muted, divider = true,
             )
         }
         Row(
@@ -213,7 +236,7 @@ fun SettingsRoute(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OneLineText(stringResource(R.string.settings_widget), t.body, c.text, Modifier.weight(1f))
-            if (FakeLogStatus.WIDGET_ADDED) Tag(stringResource(R.string.settings_added), style = TagStyle.Positive)
+            if (if (session.mode == SessionMode.Demo) FakeLogStatus.WIDGET_ADDED else autoStatus.widgetAdded) Tag(stringResource(R.string.settings_added), style = TagStyle.Positive)
         }
         Text(stringResource(R.string.settings_remind), style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
         SecondaryButton(stringResource(R.string.settings_check_setup), onCheckSetup)

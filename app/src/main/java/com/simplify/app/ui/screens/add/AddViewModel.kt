@@ -28,6 +28,8 @@ data class AddUiState(
     val lastCaughtMinutes: Int = FakeLogStatus.LAST_CAUGHT_MINUTES_AGO,
     val widgetAdded: Boolean = FakeLogStatus.WIDGET_ADDED,
     val readingScreenshot: Boolean = false,
+    val autoLogStatus: String? = null,
+    val autoLogMeta: String? = null,
 )
 
 sealed interface AddEvent {
@@ -40,26 +42,40 @@ sealed interface AddEvent {
 object AddRequests {
     enum class Request { PickPdf, PickScreenshot }
     val events = OneShotEvents<Request>()
+    init { com.simplify.app.data.session.AccountSessionEffects.register(events::clearPending) }
 }
 
 class AddViewModel(app: Application) : AndroidViewModel(app) {
+    private val ownerGeneration = com.simplify.app.data.session.SessionStore.generation
     private val repo = Accounts.current
     private val _state = MutableStateFlow(AddUiState())
     val state: StateFlow<AddUiState> = _state.asStateFlow()
     val events = OneShotEvents<AddEvent>()
 
     init {
-        viewModelScope.launch { FakeLogStatus.autoLogOn.collect { enabled -> _state.value = _state.value.copy(autoLogOn = enabled) } }
+        if (com.simplify.app.data.session.SessionStore.session.value.mode == com.simplify.app.data.session.SessionMode.Demo) {
+            viewModelScope.launch { FakeLogStatus.autoLogOn.collect { enabled -> _state.value = _state.value.copy(autoLogOn = enabled) } }
+        } else viewModelScope.launch {
+            com.simplify.app.data.autolog.AutoLogRuntime.status.collect { s ->
+                _state.value = _state.value.copy(autoLogOn = s.listening, caught = s.captured,
+                    lastCaughtMinutes = s.lastAt?.let { ((System.currentTimeMillis() - it).coerceAtLeast(0) / 60_000).toInt() } ?: 0,
+                    widgetAdded = s.widgetAdded,
+                    autoLogStatus = when { !s.access -> "ACCESS NEEDED"; !s.enabled -> "OFF"; s.connected -> "ON"; else -> "CONNECTING" },
+                    autoLogMeta = if (s.lastAt == null) s.message else "${s.captured} saved · last capture ${((System.currentTimeMillis() - s.lastAt).coerceAtLeast(0) / 60_000)} min ago")
+            }
+        }
     }
 
     /** A statement PDF was picked: Reading takes it from here. */
     fun onStatementPicked(uri: Uri) {
+        if (ownerGeneration != com.simplify.app.data.session.SessionStore.generation) return
         ImportSession.pendingUri = uri
         events.send(AddEvent.OpenReading)
     }
 
     /** A screenshot was picked: read it, then open Quick add filled in (or Couldn't read). */
     fun onScreenshotPicked(uri: Uri) {
+        if (ownerGeneration != com.simplify.app.data.session.SessionStore.generation) return
         if (_state.value.readingScreenshot) return
         _state.value = _state.value.copy(readingScreenshot = true)
         viewModelScope.launch {
@@ -68,6 +84,7 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val bytes = withContext(Dispatchers.IO) { resolver.openInputStream(uri)?.use { AiUploads.read(it) } } ?: ByteArray(0)
                 val r = AiApiProvider.api.parseReceipt(bytes, name)
+                com.simplify.app.data.session.SessionStore.requireGeneration(ownerGeneration)
                 QuickAddPrefill.set(
                     QuickAddPrefill.Prefill(
                         merchant = Privacy.cleanMerchant(r.merchant.orEmpty()),
@@ -79,14 +96,17 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 events.send(AddEvent.OpenQuickAdd)
             } catch (e: AiException) {
+                com.simplify.app.data.session.SessionStore.requireGeneration(ownerGeneration)
                 ImportSession.failedFile = name
                 ImportSession.failedKind = ImportSession.Kind.Screenshot
                 events.send(AddEvent.OpenFailed)
             } catch (e: IOException) {
+                com.simplify.app.data.session.SessionStore.requireGeneration(ownerGeneration)
                 ImportSession.failedFile = name
                 ImportSession.failedKind = ImportSession.Kind.Screenshot
                 events.send(AddEvent.OpenFailed)
             } catch (e: SecurityException) {
+                com.simplify.app.data.session.SessionStore.requireGeneration(ownerGeneration)
                 ImportSession.failedFile = name
                 ImportSession.failedKind = ImportSession.Kind.Screenshot
                 events.send(AddEvent.OpenFailed)
