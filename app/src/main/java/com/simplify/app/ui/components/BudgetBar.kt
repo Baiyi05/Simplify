@@ -19,6 +19,7 @@ import com.simplify.app.ui.theme.BudgetLevel
 import com.simplify.app.ui.theme.BudgetStatus
 import com.simplify.app.ui.theme.SimplifyTheme
 import com.simplify.app.ui.theme.budgetBar
+import com.simplify.app.ui.theme.summaryBar
 
 enum class BudgetBarSize { Thin, Summary }
 
@@ -26,8 +27,9 @@ enum class BudgetBarSize { Thin, Summary }
  * Budget progress bar. Colour comes from [BudgetStatus.level] — the same value the
  * label and stamp use — so bar and words always agree. No shadow (bars never get one).
  *
- * [BudgetBarSize.Thin]: 6dp, sand track (category rows).
- * [BudgetBarSize.Summary]: 12dp, outlined in green on receipt paper (Summary total).
+ * [BudgetBarSize.Thin]: 6dp, sand track (category rows): tan / mustard / red.
+ * [BudgetBarSize.Summary]: 12dp, outlined in green on receipt paper (Summary total):
+ * green / mustard / red.
  */
 @Composable
 fun BudgetBar(
@@ -60,7 +62,7 @@ fun BudgetBar(
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .background(colors.budgetBar(status.level))
+                .background(if (size == BudgetBarSize.Summary) colors.summaryBar(status.level) else colors.budgetBar(status.level))
         )
     }
 }

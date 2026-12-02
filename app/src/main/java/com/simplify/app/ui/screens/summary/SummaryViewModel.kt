@@ -48,12 +48,16 @@ sealed interface CalloutUi {
 data class MonthOption(val month: YearMonth, val label: String)
 
 sealed interface SummaryUiState {
+    /** Changes when a different month or demo state is shown; the screen scrolls to top. */
+    val contentKey: String
+
     /** Month short label for the header, e.g. "NOV 2026". */
     val headerMonth: String
     val monthTitle: String
     val monthName: String
 
     data class Content(
+        override val contentKey: String,
         override val headerMonth: String,
         override val monthTitle: String,
         override val monthName: String,
@@ -71,6 +75,7 @@ sealed interface SummaryUiState {
     ) : SummaryUiState
 
     data class FirstRun(
+        override val contentKey: String,
         override val headerMonth: String,
         override val monthTitle: String,
         override val monthName: String,
@@ -100,7 +105,7 @@ object SummaryStateFactory {
         val current = FakeSummaryData.currentMonth
         val headerMonth = current.format(SHORT).uppercase(Locale.ENGLISH)
         val summary = FakeSummaryData.summary(scenario, month)
-            ?: return SummaryUiState.FirstRun(headerMonth, current.format(LONG), current.format(NAME))
+            ?: return SummaryUiState.FirstRun("$scenario-$month", headerMonth, current.format(LONG), current.format(NAME))
 
         val isCurrent = month == current
         val daysLeft = if (isCurrent) ChronoUnit.DAYS.between(today, month.atEndOfMonth()).toInt() else 0
@@ -108,6 +113,7 @@ object SummaryStateFactory {
         val leftSen = summary.budgetSen - summary.spentSen
 
         return SummaryUiState.Content(
+            contentKey = "$scenario-$month",
             headerMonth = headerMonth,
             monthTitle = month.format(LONG),
             monthName = month.format(NAME),

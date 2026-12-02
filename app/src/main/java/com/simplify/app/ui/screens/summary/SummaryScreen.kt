@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplify.app.R
+import com.simplify.app.ui.components.BrandMeta
 import com.simplify.app.ui.components.BrandTopBar
 import com.simplify.app.ui.components.CategorySpendRow
 import com.simplify.app.ui.components.CheckerPanel
@@ -76,19 +79,27 @@ fun SummaryScreen(
     val t = SimplifyTheme.type
     var monthSheet by rememberSaveable { mutableStateOf(false) }
     var autoLogSheet by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    // A new demo state or month starts at the top, so the month title is always seen first.
+    var shownKey by rememberSaveable { mutableStateOf(state.contentKey) }
+    LaunchedEffect(state.contentKey) {
+        if (state.contentKey != shownKey) {
+            shownKey = state.contentKey
+            scroll.scrollTo(0)
+        }
+    }
 
     ScreenScaffold(
         statusBarOnGreen = true,
         topBar = {
             BrandTopBar {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    BrandMeta(
                         when (state) {
                             is SummaryUiState.Content -> stringResource(R.string.summary_header_meta, state.headerMonth, state.day, state.daysInMonth)
                             is SummaryUiState.FirstRun -> stringResource(R.string.summary_header_meta_empty, state.headerMonth)
                         },
-                        style = t.amountSmall,
-                        color = c.onHeader,
+                        Modifier.weight(1f, fill = false),
                     )
                     PlainIconButton(
                         R.drawable.ic_settings, stringResource(R.string.settings_and_privacy), actions.openSettings,
@@ -98,6 +109,7 @@ fun SummaryScreen(
             }
         },
         bottomBar = bottomBar,
+        scrollState = scroll,
     ) {
         // Title row
         Row(
@@ -106,7 +118,7 @@ fun SummaryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(state.monthTitle, style = t.screenTitle, color = c.heading, modifier = Modifier.weight(1f).semantics { heading() })
-            if (state is SummaryUiState.Content && state.months.size > 1) {
+            if (state is SummaryUiState.Content) {
                 SecondaryButton(stringResource(R.string.summary_month_button), { monthSheet = true })
             }
         }

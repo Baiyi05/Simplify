@@ -103,7 +103,8 @@ data class SimplifyColors(
 
     // Budget bars (level rules: BudgetStatus.kt)
     val barTrack: Color = Palette.Sand,
-    val budgetOk: Color = Palette.Tan,            // ON TRACK      < 80 %
+    val budgetOk: Color = Palette.Tan,            // ON TRACK      < 80 % (category bars)
+    val budgetOkSummary: Color = Palette.Kopi,    // ON TRACK on the main Summary bar (design)
     val budgetNear: Color = Palette.Mustard,      // NEAR LIMIT    80–99 %
     val budgetOver: Color = Palette.Chili,        // LIMIT REACHED = 100 %, OVER BUDGET > 100 %
 

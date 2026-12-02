@@ -64,6 +64,10 @@ fun SimplifyColors.budgetBar(level: BudgetLevel): Color = when (level) {
     BudgetLevel.LimitReached, BudgetLevel.Over -> budgetOver
 }
 
+/** The big bar on the Summary receipt: green while on track, then mustard / red like the rest. */
+fun SimplifyColors.summaryBar(level: BudgetLevel): Color =
+    if (level == BudgetLevel.OnTrack) budgetOkSummary else budgetBar(level)
+
 fun SimplifyColors.stamp(level: BudgetLevel): StampColors = when (level) {
     BudgetLevel.OnTrack -> stampOnTrack
     BudgetLevel.NearLimit -> stampNearLimit

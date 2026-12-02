@@ -114,7 +114,8 @@ fun WarningCallout(
             modifier = Modifier.weight(1f).padding(horizontal = SimplifyTheme.spacing.xl, vertical = SimplifyTheme.spacing.lg),
         )
         if (actionLabel != null && onAction != null) {
-            SecondaryButton(actionLabel, onAction, Modifier.padding(end = SimplifyTheme.spacing.sm))
+            // Inset on every side, with room right and below for the 2dp shadow.
+            SecondaryButton(actionLabel, onAction, Modifier.padding(start = 4.dp, top = 6.dp, end = 8.dp, bottom = 8.dp))
         }
     }
 }
