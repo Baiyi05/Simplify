@@ -1,0 +1,173 @@
+import { test, afterEach, mock } from "node:test";
+import assert from "node:assert/strict";
+import { ask, insights, quickAdd, parseStatement, parseReceipt } from "../src/lib/api/handlers.ts";
+import { statementPdf } from "./fixtures.mjs";
+
+process.env.OPEN_ROUTER_KEY_1 = "test-key-never-sent-to-network";
+process.env.OPEN_ROUTER_KEY_INDEX = "1";
+process.env.OPENROUTER_MODEL = "google/gemini-3.5-flash-lite";
+process.env.OPENROUTER_VISION_MODEL = "google/gemini-3.5-flash-lite";
+afterEach(() => mock.restoreAll());
+
+const transaction = { date: "2026-11-19", merchant: "Mamak", amount: 6.5, category: "Food" };
+const budget = { question: "Can I afford RM 150?", month: "2026-11", budget: 1200, spent: 842.6,
+  days_left: 6, by_category: [{ category: "Food", spent: 312.4, limit: 400 }], recent: [transaction] };
+const jsonRequest = body => new Request("http://localhost/", {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+const uploadRequest = (field, bytes, type, filename = "private-name") => {
+  const form = new FormData();
+  form.set(field, new File([bytes], filename, { type }));
+  return new Request("http://localhost/", { method: "POST", body: form });
+};
+const pdf = statementPdf();
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aT1cAAAAASUVORK5CYII=", "base64");
+
+function provider(result, inspect = () => {}) {
+  let calls = 0;
+  mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://openrouter.ai/api/v1/chat/completions");
+    const body = JSON.parse(options.body);
+    inspect(body);
+    calls++;
+    assert.ok(calls <= 2, "Unexpected agent loop");
+    return Response.json({ id: "test", model: body.model, choices: [{
+      index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(result) },
+    }], usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } });
+  });
+  return () => calls;
+}
+
+test("ask uses native structured output and counts actual supplied records", async () => {
+  const calls = provider({ answer: "RM 357.40 remains.", highlight: "RM 357.40", table: [], based_on: 99 }, body => {
+    assert.equal(body.model, process.env.OPENROUTER_MODEL);
+    assert.equal(body.response_format.type, "json_schema");
+    assert.equal(body.provider.require_parameters, true);
+    assert.doesNotMatch(JSON.stringify(body.response_format), /"maxItems"|"minimum"|"format"/);
+  });
+  const response = await ask(jsonRequest(budget));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).based_on, 1);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(calls(), 1);
+});
+
+test("insights excludes transactions outside the seven-day window", async () => {
+  provider({ notes: [{ category: "Food", text: "Food RM 6.50." }] }, body => {
+    const payload = JSON.parse(body.messages.at(-1).content);
+    assert.equal(payload.transactions.length, 1);
+    assert.equal(payload.transactions[0].date, "2026-11-19");
+  });
+  const response = await insights(jsonRequest({ week_start: "2026-11-16", transactions: [
+    transaction, { ...transaction, date: "2026-11-23" }, { ...transaction, date: "2026-11-15" },
+  ] }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).notes.length, 1);
+});
+
+test("empty week does not call the paid model", async () => {
+  mock.method(globalThis, "fetch", () => { throw new Error("Must not call AI"); });
+  const response = await insights(jsonRequest({ week_start: "2026-11-16", transactions: [] }));
+  assert.deepEqual(await response.json(), { notes: [] });
+});
+
+test("quick-add preserves timezone and marks unknown fields", async () => {
+  const output = { amount: 0, merchant: "Mamak", when: "2026-11-24T00:00:00+08:00", category: "Food", note: "roti", missing: ["amount", "when"] };
+  provider(output);
+  const response = await quickAdd(jsonRequest({ text: "roti at mamak this morning", now: "2026-11-24T10:00:00+08:00" }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), output);
+});
+
+test("PDF is extracted locally and only text reaches OpenRouter", async () => {
+  provider({ result: { transactions: [transaction], needs_review: [] } }, body => {
+    assert.equal(body.model, process.env.OPENROUTER_MODEL);
+    assert.equal(body.plugins, undefined);
+    assert.match(body.messages.at(-1).content, /2026-11-19 Test Cafe Debit RM 12.50/);
+    assert.doesNotMatch(JSON.stringify(body), /file_data|private-name/);
+  });
+  const response = await parseStatement(uploadRequest("file", pdf, "application/pdf"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { transactions: [transaction], needs_review: [] });
+});
+
+test("receipt reaches OpenRouter as an image and returns the API contract", async () => {
+  provider({ result: transaction }, body => {
+    assert.equal(body.model, process.env.OPENROUTER_VISION_MODEL);
+    assert.equal(body.messages.at(-1).content[0].image_url.url, `data:image/png;base64,${png.toString("base64")}`);
+  });
+  const response = await parseReceipt(uploadRequest("image", png, "image/png"));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), transaction);
+});
+
+test("unreadable files return 422", async () => {
+  provider({ result: null });
+  assert.equal((await parseReceipt(uploadRequest("image", png, "image/png"))).status, 422);
+  assert.equal((await parseStatement(uploadRequest("file", pdf, "application/pdf"))).status, 422);
+});
+
+test("invalid JSON, dates, categories and extra private fields are rejected before AI", async () => {
+  mock.method(globalThis, "fetch", () => { throw new Error("Must not call AI"); });
+  const malformed = new Request("http://localhost/", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{" });
+  assert.equal((await ask(malformed)).status, 400);
+  for (const invalid of [{ ...budget, phone: "private" }, { ...budget, spent: -1 },
+    { ...budget, recent: [{ ...transaction, date: "2026-02-30" }] },
+    { ...budget, recent: [{ ...transaction, category: "Unknown" }] }]) {
+    assert.equal((await ask(jsonRequest(invalid))).status, 400);
+  }
+  assert.equal((await quickAdd(jsonRequest({ text: "food", now: "2026-11-24T10:00:00" }))).status, 400);
+});
+
+test("wrong media types, forged files, empty/missing/duplicate files are rejected", async () => {
+  mock.method(globalThis, "fetch", () => { throw new Error("Must not call AI"); });
+  assert.equal((await ask(new Request("http://localhost/", { method: "POST", body: "{}" }))).status, 415);
+  assert.equal((await parseReceipt(uploadRequest("image", pdf, "image/png"))).status, 415);
+  assert.equal((await parseStatement(uploadRequest("file", "not a pdf", "application/pdf"))).status, 415);
+  assert.equal((await parseStatement(uploadRequest("file", "", "application/pdf"))).status, 400);
+  assert.equal((await parseReceipt(uploadRequest("file", png, "image/png"))).status, 400);
+  const form = new FormData();
+  form.append("image", new File([png], "a.png", { type: "image/png" }));
+  form.append("image", new File([png], "b.png", { type: "image/png" }));
+  assert.equal((await parseReceipt(new Request("http://localhost/", { method: "POST", body: form }))).status, 400);
+});
+
+test("oversize chunked requests and uploaded files are rejected", async () => {
+  const request = new Request("http://localhost/", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(1024 * 1024 + 1)); controller.close(); } }), duplex: "half" });
+  assert.equal((await ask(request)).status, 413);
+  assert.equal((await parseStatement(uploadRequest("file", Buffer.alloc(4 * 1024 * 1024 + 1), "application/pdf"))).status, 413);
+});
+
+test("upstream failures and invalid AI responses are sanitized", async () => {
+  mock.method(globalThis, "fetch", async () => Response.json({ error: { message: "secret-key private-finances", code: 401 } }, { status: 401 }));
+  const response = await ask(jsonRequest(budget));
+  assert.equal(response.status, 502);
+  assert.doesNotMatch(await response.text(), /secret-key|private-finances/);
+  mock.restoreAll();
+  provider({ answer: "missing required fields" });
+  assert.equal((await ask(jsonRequest(budget))).status, 502);
+});
+
+test("missing configuration returns 503", async () => {
+  const previous = process.env.OPEN_ROUTER_KEY_1;
+  delete process.env.OPEN_ROUTER_KEY_1;
+  try { assert.equal((await ask(jsonRequest(budget))).status, 503); }
+  finally { process.env.OPEN_ROUTER_KEY_1 = previous; }
+});
+
+test("broken or blank PDFs fail locally before calling the model", async () => {
+  mock.method(globalThis, "fetch", () => { throw new Error("Must not call AI"); });
+  assert.equal((await parseStatement(uploadRequest("file", Buffer.from("%PDF-broken"), "application/pdf"))).status, 422);
+  assert.equal((await parseStatement(uploadRequest("file", statementPdf([""]), "application/pdf"))).status, 422);
+});
+
+test("PDF identity headers are removed from text sent upstream", async () => {
+  provider({ result: { transactions: [transaction], needs_review: [] } }, body => {
+    const text = body.messages.at(-1).content;
+    assert.doesNotMatch(text, /SECRET-WALLET|0123456789/);
+    assert.match(text, /Test Cafe/);
+  });
+  const bytes = statementPdf(["Touch n Go eWallet Statement", "Wallet ID: SECRET-WALLET", "Phone: 0123456789", "2026-11-19 Test Cafe RM 12.50"]);
+  assert.equal((await parseStatement(uploadRequest("file", bytes, "application/pdf"))).status, 200);
+});
