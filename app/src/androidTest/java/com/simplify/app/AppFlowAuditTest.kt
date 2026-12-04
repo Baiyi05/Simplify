@@ -156,7 +156,8 @@ class AppFlowAuditTest {
         compose.onNodeWithContentDescription("Settings and privacy").performClick()
         compose.onNode(hasText("Check setup", ignoreCase = true)).performScrollTo().performClick()
         waitFor(hasText("TNG auto-log"))
-        compose.onNode(hasText("Reconnect", ignoreCase = true)).assertIsNotEnabled()
+        compose.onNode(hasText("Reconnect", ignoreCase = true)).assertDoesNotExist()
+        compose.onNode(hasText("+ More options", ignoreCase = true)).performScrollTo().performClick()
         com.simplify.app.widget.SimplifyWidgets.catalog.forEach { spec ->
             compose.onNode(hasText("Add ${spec.label}", ignoreCase = true)).performScrollTo().assertHasClickAction()
         }
