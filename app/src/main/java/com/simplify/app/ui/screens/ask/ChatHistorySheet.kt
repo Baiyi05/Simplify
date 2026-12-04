@@ -2,6 +2,8 @@ package com.simplify.app.ui.screens.ask
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +25,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatHistorySheet(state: AskUiState, viewModel: AskViewModel, onDismiss: () -> Unit) {
     val c = SimplifyTheme.colors
@@ -78,11 +81,11 @@ fun ChatHistorySheet(state: AskUiState, viewModel: AskViewModel, onDismiss: () -
     }
     rename?.let { entry ->
         Dialog(onDismissRequest = { if (!saving) rename = null }) {
-            ReceiptCard(shadow = false) {
+            ReceiptCard(modifier = Modifier.verticalScroll(rememberScrollState()), shadow = false) {
                 Text("Rename conversation", style = t.sectionTitle, color = c.heading)
                 SimplifyTextField(title, { title = it.take(80) }, Modifier.padding(top = 14.dp), label = "Conversation title")
                 if (state.historyError != null) Text(state.historyError, style = t.bodySmall, color = c.destructive)
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                FlowRow(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SecondaryButton("Cancel", { rename = null }, enabled = !saving)
                     PrimaryButton(if (saving) "Saving…" else "Save", {
                         scope.launch { saving = true; try { if (viewModel.renameConversation(entry.id, title)) rename = null } finally { saving = false } }

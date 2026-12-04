@@ -7,7 +7,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import com.simplify.app.data.model.PaymentSource
+import com.simplify.app.ui.screens.add.QuickAddPrefill
+import com.simplify.app.util.Money
+import androidx.compose.foundation.layout.Column
+import com.simplify.app.ui.components.categoryLabel
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +54,8 @@ fun SpendingRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
+    var filtersOpen by remember { mutableStateOf(false) }
+    var templatesOpen by remember { mutableStateOf(false) }
     val c = SimplifyTheme.colors
 
     // Toasts are one-shot events: received only while this screen is on display,
@@ -79,14 +86,13 @@ fun SpendingRoute(
             SearchField(state.query, viewModel::setQuery, stringResource(R.string.spending_search), Modifier.padding(top = 12.dp))
         }
         item(key = "filters") {
-            val label = stringResource(R.string.spending_filter)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp).semantics { contentDescription = label }.selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SpendingFilter.entries.forEach { f ->
-                    SelectChip(filterLabel(f), state.filter == f, { viewModel.setFilter(f) }, Modifier.weight(1f))
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton(if (state.filters == LedgerFilters()) "Filters" else "Filters · active", { filtersOpen = true }, Modifier.weight(1f))
+                    SecondaryButton("Templates & bills", { templatesOpen = true }, Modifier.weight(1f))
                 }
+                Text("${state.count} ${if (state.count == 1) "record" else "records"} · Spent RM ${Money.format(state.expenseSen)}", style = SimplifyTheme.type.bodyStrong, modifier = Modifier.padding(top = 10.dp))
+                if (state.incomeSen > 0 || state.transferSen > 0) Text("Income RM ${Money.format(state.incomeSen)} · Transfers RM ${Money.format(state.transferSen)}", style = SimplifyTheme.type.bodySmall)
             }
         }
         if (state.items.isEmpty()) {
@@ -99,17 +105,25 @@ fun SpendingRoute(
                 when (item) {
                     is SpendingItem.Day -> DayHeader(
                         "${item.date} │ ${if (item.isToday) stringResource(R.string.spending_today) else item.weekday}",
-                        stringResource(R.string.rm_amount, item.total),
+                        "Spent RM ${item.total}",
                     )
                     is SpendingItem.Row -> TransactionRow(
                         item.merchant, item.category, item.amount,
                         onClick = { onOpenPayment(item.id) },
+                        kind = item.kind,
+                        meta = if (item.needsTypeReview) "${categoryLabel(item.category)} · Review type" else if (item.splitPart) "${categoryLabel(item.category)} · Split part" else if (item.kind != com.simplify.app.data.model.PaymentKind.Expense) item.kind.name else null,
                         divider = !item.lastOfDay,
                     )
                 }
             }
         }
     }
+    if (filtersOpen) LedgerFilterSheet(state.filters, { filtersOpen = false }, { viewModel.setFilters(it); filtersOpen = false })
+    if (templatesOpen) TemplatesSheet({ templatesOpen = false }, { p ->
+        QuickAddPrefill.set(QuickAddPrefill.Prefill(p.merchant, p.amountSen, p.category, p.time, p.note, p.kind, PaymentSource.Manual))
+        templatesOpen = false; onQuickAdd()
+    })
+
 }
 
 @Composable
@@ -126,7 +140,7 @@ private fun filterLabel(f: SpendingFilter) = stringResource(
 private fun toastText(t: SpendingToast) = when (t) {
     is SpendingToast.Saved -> boldLead(
         stringResource(R.string.toast_saved_lead, t.amount),
-        stringResource(R.string.toast_saved_rest, stringResource(t.category.labelRes)),
+        stringResource(R.string.toast_saved_rest, com.simplify.app.ui.components.categoryLabel(t.category)),
     )
     is SpendingToast.Edited -> boldLead(stringResource(R.string.toast_edited_lead), stringResource(R.string.toast_edited_rest, t.merchant))
     is SpendingToast.Imported -> boldLead(

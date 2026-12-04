@@ -92,14 +92,14 @@ class AskViewModel(
     private var rows = selection.value.id?.let { repo.conversationSnapshot(it, 100) }.orEmpty()
 
     /** Restores local history. Opening or switching a conversation never calls Simplify AI. */
-    private val _state = MutableStateFlow(AskUiState(historyItems(rows), hasPayments = repo.payments.value.isNotEmpty(),
+    private val _state = MutableStateFlow(AskUiState(historyItems(rows), hasPayments = repo.expenses.value.isNotEmpty(),
         conversationId = selection.value.id, conversationTitle = repo.conversations.value.firstOrNull()?.title ?: "New conversation",
         conversations = repo.conversations.value, history = repo.conversations.value,
         canLoadEarlier = (repo.conversations.value.firstOrNull()?.turnCount ?: 0) > rows.size))
     val state: StateFlow<AskUiState> = _state.asStateFlow()
 
     init {
-        viewModelScope.launch { repo.payments.collect { p -> _state.update { it.copy(hasPayments = p.isNotEmpty()) } } }
+        viewModelScope.launch { repo.expenses.collect { p -> _state.update { it.copy(hasPayments = p.isNotEmpty()) } } }
         viewModelScope.launch {
             selection.collectLatest { selected ->
                 if (selected.id == null) { rows = emptyList(); publish(); return@collectLatest }
@@ -115,7 +115,7 @@ class AskViewModel(
                 val matches = try { if (query.isBlank()) null else repo.findConversations(query.trim()) }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { _state.update { it.copy(historyError = "Couldn't search local conversations. Try again.") }; emptySet() }
-                _state.update { it.copy(conversations = all, history = all.filter { matches == null || it.id in matches }, historyQuery = query) }
+                _state.update { it.copy(conversations = all, history = all.filter { matches == null || it.id in matches }) }
                 publish()
             }
         }
@@ -126,7 +126,11 @@ class AskViewModel(
         drafts[selection.value.id ?: "new"] = value
         _state.update { it.copy(input = value) }
     }
-    fun onHistoryQuery(v: String) { search.value = v.take(200) }
+    fun onHistoryQuery(v: String) {
+        val query = v.take(200)
+        _state.update { it.copy(historyQuery = query, historyError = null) }
+        search.value = query
+    }
     fun newConversation() {
         drafts.remove("new")
         if (selection.value.id == null) onInput("") else select(null)
@@ -261,9 +265,9 @@ class AskViewModel(
 
     /** The account's payments and this month's budget, as they are now. */
     private fun request(q: String): com.simplify.app.data.ai.AskRequest {
-        AiRequestBuilder.weekStart(q)?.let { return AiRequestBuilder.askWeek(q, repo.payments.value, it) }
+        AiRequestBuilder.weekStart(q)?.let { return AiRequestBuilder.askWeek(q, repo.expenses.value, it) }
         val budget = repo.budgets.value.forMonth(repo.currentMonth())
-        return AiRequestBuilder.ask(q, repo.payments.value, repo.today(), budget.monthlySen) { budget.limit(it) }
+        return AiRequestBuilder.ask(q, repo.expenses.value, repo.today(), budget.monthlySen) { budget.limit(it) }
     }
 
     private fun now(): String = repo.now().format(DateTimeFormatter.ofPattern("HH:mm"))

@@ -20,6 +20,10 @@ import com.simplify.app.data.model.Budget
 import com.simplify.app.data.model.BudgetBook
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
+import com.simplify.app.data.model.PaymentKind
+import com.simplify.app.data.db.CategoryEntity
+import com.simplify.app.data.db.PaymentTemplateEntity
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +55,86 @@ class AccountRepository internal constructor(
     private val scope: CoroutineScope,
 ) {
     private val dao = db.dao()
+    private val catalogueSeeded = runBlocking(Dispatchers.IO) { dao.seedCategories(defaultCategories()) }
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    val categories = dao.observeCategories().stateIn(scope, SharingStarted.Eagerly,
+        runBlocking(Dispatchers.IO) { dao.categories() })
+    val templates = dao.observeTemplates().stateIn(scope, SharingStarted.Eagerly,
+        runBlocking(Dispatchers.IO) { dao.templates() })
+
+    fun categoryTitle(category: Category): String = categories.value.firstOrNull { it.id == category.name }?.title ?: category.name
+    fun resolveCategory(value: String?): Category? = categories.value.firstOrNull {
+        !it.archived && (it.id == value || it.title.equals(value, true))
+    }?.let { Category(it.id) }
+
+    suspend fun saveCategory(id: String?, title: String, icon: String): Category = submit {
+        val name = title.trim()
+        require(name.length in 1..40) { "Use a category name between 1 and 40 characters." }
+        require(Category.entries.any { it.name == icon }) { "Choose an icon." }
+        db.withTransaction {
+            val all = dao.categories()
+            require(all.none { it.id != id && it.nameKey == name.lowercase(java.util.Locale.ROOT) }) { "A category with that name already exists." }
+            if (id != null) require(all.any { it.id == id }) { "Category no longer exists." }
+            require(id != null || all.size < 100) { "You can keep up to 100 categories." }
+            val key = id ?: "custom_" + UUID.randomUUID().toString()
+            dao.putCategory(CategoryEntity(key, name, name.lowercase(java.util.Locale.ROOT), icon,
+                all.firstOrNull { it.id == key }?.archived ?: false))
+            Category(key)
+        }
+    }.await()
+    suspend fun archiveCategory(id: String, archived: Boolean) { submit {
+        require(id != Category.Other.name) { "Other is required for uncategorised transactions." }
+        dao.categories().firstOrNull { it.id == id }?.let { dao.putCategory(it.copy(archived = archived)) }
+    }.await() }
+
+    suspend fun saveTemplate(payment: Payment, title: String, firstDue: LocalDate? = null): String = submit {
+        require(title.trim().length in 1..80 && payment.amountSen > 0)
+        val id = UUID.randomUUID().toString()
+        val date = firstDue ?: today()
+        dao.putTemplate(PaymentTemplateEntity(id, title.trim(), payment.merchant, payment.amountSen, payment.category,
+            payment.kind.name, payment.note, if (firstDue == null) 0 else 1, date.toString(), date.dayOfMonth))
+        id
+    }.await()
+    suspend fun pauseTemplate(id: String, paused: Boolean) { submit { dao.template(id)?.let { dao.putTemplate(it.copy(paused = paused)) } }.await() }
+    suspend fun deleteTemplate(id: String) { submit { dao.deleteTemplate(id) }.await() }
+    suspend fun confirmBill(id: String, expectedDate: String): Boolean = submit {
+        db.withTransaction {
+            val t = dao.template(id) ?: return@withTransaction false
+            if (t.paused || t.intervalMonths <= 0 || t.nextDate != expectedDate || LocalDate.parse(t.nextDate) > today()) return@withTransaction false
+            dao.insert(PaymentEntity.of(Payment(0, t.merchant, t.amountSen, t.category, now(), t.note,
+                com.simplify.app.data.model.PaymentSource.Manual, PaymentKind.valueOf(t.kind)), keepId = false))
+            var next = nextBillDate(LocalDate.parse(t.nextDate), t.anchorDay, t.intervalMonths)
+            while (next <= today()) next = nextBillDate(next, t.anchorDay, t.intervalMonths)
+            dao.putTemplate(t.copy(nextDate = next.toString(), notifiedDate = null))
+            true
+        }
+    }.await()
+    suspend fun deliverBillReminders(now: LocalDateTime, generation: Long, send: (PaymentTemplateEntity) -> Boolean): Int = submit {
+        var count = 0
+        if (now.hour >= 9 && Accounts.isCurrent(this@AccountRepository) && generation == com.simplify.app.data.session.SessionStore.generation) {
+            for (t in dao.templates()) if (!t.paused && t.intervalMonths > 0 && LocalDate.parse(t.nextDate) <= now.toLocalDate() && t.notifiedDate != t.nextDate) {
+                if (generation != com.simplify.app.data.session.SessionStore.generation) break
+                if (send(t)) { dao.putTemplate(t.copy(notifiedDate = t.nextDate)); count++ }
+            }
+        }
+        count
+    }.await()
+
+    /** Replace one expense with allocations in one transaction. The original ID stays on the first part. */
+    suspend fun splitConfirmed(expected: Payment, parts: List<Pair<Category, Long>>): () -> Unit {
+        require(expected.kind == PaymentKind.Expense && parts.size in 2..20 && parts.all { it.second > 0 } && parts.sumOf { it.second } == expected.amountSen) { "Split amounts must equal the saved expense." }
+        val group = expected.splitGroup ?: UUID.randomUUID().toString()
+        val ids = submit {
+            db.withTransaction {
+                val old = dao.payment(expected.id) ?: error("Payment no longer exists")
+                check(old.toModel() == expected) { "Payment changed. Reopen it before splitting." }
+                require(dao.categories().map { it.id }.containsAll(parts.map { it.first.name }))
+                dao.upsert(PaymentEntity.of(expected.copy(category = parts.first().first, amountSen = parts.first().second, splitGroup = group)))
+                dao.insertAll(parts.drop(1).map { (c, sen) -> PaymentEntity.of(expected.copy(id = 0, category = c, amountSen = sen, splitGroup = group), keepId = false) })
+            }
+        }.await()
+        return { write { db.withTransaction { dao.deleteAll(ids); dao.upsert(PaymentEntity.of(expected)) } } }
+    }
 
     /** Re-read committed data inside the write queue and only mark notifications actually posted. */
     suspend fun deliverBudgetReminders(now: LocalDateTime, generation: Long,
@@ -60,7 +143,7 @@ class AccountRepository internal constructor(
             if (generation != com.simplify.app.data.session.SessionStore.generation || !Accounts.isCurrent(this@AccountRepository)) return@withTransaction 0
             val settings = dao.settings().toModel()
             val reminders = com.simplify.app.data.reminders.BudgetReminderPolicy.due(now,
-                dao.payments().map { it.toModel() }, book(dao.budgets(), dao.limits()), settings)
+                dao.payments().map { it.toModel() }, book(dao.budgets(), dao.limits()), settings, ::categoryTitle)
             var sent = 0
             for (reminder in reminders) {
                 if (dao.reminderReceipt(reminder.key) == null && generation == com.simplify.app.data.session.SessionStore.generation && send(reminder)) {
@@ -97,7 +180,8 @@ class AccountRepository internal constructor(
         db.withTransaction {
             if (dao.capture(fingerprint)?.paymentId != paymentId) return@withTransaction false
             if (dao.payment(paymentId)?.source != com.simplify.app.data.model.PaymentSource.AutoLog) return@withTransaction false
-            dao.delete(paymentId)
+            val group = dao.payment(paymentId)?.splitGroup
+            if (group != null) dao.deleteAll(dao.splitParts(group).map { it.id }) else dao.delete(paymentId)
             true // Keep the receipt so a reposted notification cannot resurrect the payment.
         }
     }.await()
@@ -168,6 +252,8 @@ class AccountRepository internal constructor(
     /** All payments, newest first. */
     val payments: StateFlow<List<Payment>> =
         dao.observePayments().map { list -> list.map { it.toModel() } }.stateIn(scope, SharingStarted.Eagerly, initial.first)
+    val expenses = payments.map { list -> list.filter { it.kind == PaymentKind.Expense } }
+        .stateIn(scope, SharingStarted.Eagerly, initial.first.filter { it.kind == PaymentKind.Expense })
 
     val budgets: StateFlow<BudgetBook> =
         combine(dao.observeBudgets(), dao.observeLimits(), ::book).stateIn(scope, SharingStarted.Eagerly, initial.second)
@@ -336,7 +422,7 @@ class AccountRepository internal constructor(
                 val now = book(dao.budgets(), dao.limits()).forMonth(month) // carried forward if the month has none yet
                 val next = change(now)
                 dao.upsertBudget(MonthBudgetEntity(key, next.monthlySen))
-                dao.upsertLimits(Category.entries.map { CategoryLimitEntity(key, it, next.limit(it)) })
+                dao.upsertLimits((Category.entries + next.limits.keys).distinct().map { CategoryLimitEntity(key, it, next.limit(it)) })
                 BudgetChange(previous, next)
             }
         }
@@ -362,8 +448,8 @@ class AccountRepository internal constructor(
     // ---- Whole account ----
 
     /** Settings › Delete all my data: this account only. */
-    fun clearAll() = write { dao.clearAll(); aiEpoch++ }
-    suspend fun clearAllConfirmed() { submit { dao.clearAll(); aiEpoch++ }.await() }
+    fun clearAll() = write { dao.clearAll(); dao.seedCategories(defaultCategories()); aiEpoch++ }
+    suspend fun clearAllConfirmed() { submit { dao.clearAll(); dao.seedCategories(defaultCategories()); aiEpoch++ }.await() }
 
     /** Demo account: rebuild it in [scenario] (Settings › Demo data). */
     fun applyScenario(scenario: DemoScenario) = write { seed(db, scenario); aiEpoch++ }
@@ -405,6 +491,14 @@ class AccountRepository internal constructor(
     }
 
     internal companion object {
+        fun defaultCategories() = Category.entries.mapIndexed { i, c ->
+            val title = listOf("Food & mamak", "Grab & transit", "Toll & parking", "Shopping", "Bills", "Other")[i]
+            CategoryEntity(c.name, title, title.lowercase(java.util.Locale.ROOT), c.name)
+        }
+        fun nextBillDate(date: LocalDate, anchorDay: Int, months: Int): LocalDate {
+            val next = YearMonth.from(date).plusMonths(months.toLong())
+            return next.atDay(anchorDay.coerceIn(1, next.lengthOfMonth()))
+        }
         /** "Try the demo account" on a demo database that is still empty. */
         suspend fun seedIfEmpty(db: AccountDatabase) {
             val dao = db.dao()
@@ -414,6 +508,7 @@ class AccountRepository internal constructor(
         suspend fun seed(db: AccountDatabase, scenario: DemoScenario) = db.withTransaction {
             val dao = db.dao()
             dao.clearAll()
+            dao.seedCategories(defaultCategories())
             dao.insertAll(DemoSeed.payments(scenario).map { PaymentEntity.of(it, keepId = false) })
             DemoSeed.budgets(scenario).forEach { (month, b) ->
                 dao.upsertBudget(MonthBudgetEntity(month.toString(), b.monthlySen))
@@ -427,7 +522,7 @@ class AccountRepository internal constructor(
                 budgets.associate { b ->
                     YearMonth.parse(b.month) to Budget(
                         b.monthlySen,
-                        Category.entries.associateWith { c -> byMonth[b.month]?.firstOrNull { it.category == c }?.limitSen },
+                        (Category.entries + byMonth[b.month].orEmpty().map { it.category }).distinct().associateWith { c -> byMonth[b.month]?.firstOrNull { it.category == c }?.limitSen },
                     )
                 }
             )

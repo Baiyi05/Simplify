@@ -53,7 +53,7 @@ private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val ROW_WHEN = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH)
 
 @Composable
-fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: PaymentDetailViewModel = viewModel()) {
+fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: PaymentDetailViewModel = viewModel(), onQuickAdd: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.done.flow.collect { onDone() } }
     val s = state
@@ -64,7 +64,7 @@ fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: Paymen
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     var picking by rememberSaveable { mutableStateOf(false) }
-    val categoryLabel = stringResource(s.category.labelRes)
+    val categoryLabel = com.simplify.app.ui.components.categoryLabel(s.category)
     val source = stringResource(
         when (s.original.source) {
             PaymentSource.Statement -> R.string.detail_from_statement
@@ -84,14 +84,19 @@ fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: Paymen
         },
         bottomBar = {
             BottomActionBar {
-                PrimaryButton(stringResource(R.string.detail_save), viewModel::save, Modifier.weight(1f), enabled = !s.saving)
+                PrimaryButton(stringResource(R.string.detail_save), viewModel::save, Modifier.weight(1f), enabled = s.canSave)
             }
         },
     ) {
         if (s.saveFailed) com.simplify.app.ui.components.WarningCallout(
             androidx.compose.ui.text.AnnotatedString(stringResource(R.string.payment_save_failed)),
         )
-        HeroAmount(Money.format(s.original.amountSen), c.heading, Modifier.padding(top = 12.dp), style = t.amountDetail)
+        PaymentKindChips(s.kind, viewModel::onKind)
+        if (s.original.needsTypeReview) Text("This TNG transfer may be a purchase or a move between your own accounts. Choose its type and save. Only Expense counts towards your budget.", style = t.bodySmall, color = c.textSecondary)
+        SimplifyTextField(s.amount, viewModel::onAmount, Modifier.padding(top = 12.dp), label = "Amount (RM)",
+            error = if (parseSen(s.amount) == null) "Enter a positive amount with up to two decimal places." else null,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+        SimplifyTextField(s.merchant, viewModel::onMerchant, Modifier.padding(top = 10.dp), label = "Merchant", error = if (s.merchant.isBlank()) "Merchant is required." else null)
 
         DisclosureRow(
             stringResource(R.string.detail_date), s.time.format(ROW_WHEN), s.dateOpen, viewModel::toggleDate,
@@ -142,7 +147,14 @@ fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: Paymen
             }
         }
 
-        SimplifyTextField(s.note, viewModel::onNote, Modifier.padding(top = 14.dp), label = stringResource(R.string.quick_note))
+        SimplifyTextField(s.note, viewModel::onNote, Modifier.padding(top = 14.dp), label = stringResource(R.string.quick_note),
+            singleLine = false, maxLines = 4)
+        PaymentTools(s.payment(), s.canSave, onCopy = onQuickAdd?.let { open -> {
+            val p = s.payment()
+            com.simplify.app.ui.screens.add.QuickAddPrefill.set(com.simplify.app.ui.screens.add.QuickAddPrefill.Prefill(
+                p.merchant, p.amountSen, p.category, com.simplify.app.data.repo.Accounts.current.now(), p.note, p.kind, com.simplify.app.data.model.PaymentSource.Manual))
+            open()
+        } }, onSplit = if (s.payment() == s.original.copy(needsTypeReview = false)) viewModel::split else null)
 
         SectionHeader(stringResource(R.string.detail_danger), Modifier.padding(top = 14.dp))
         HardShadowButton(

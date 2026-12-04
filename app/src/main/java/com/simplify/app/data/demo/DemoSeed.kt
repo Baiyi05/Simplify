@@ -2,12 +2,12 @@ package com.simplify.app.data.demo
 
 import com.simplify.app.data.model.Budget
 import com.simplify.app.data.model.Category
-import com.simplify.app.data.model.Category.Bills
-import com.simplify.app.data.model.Category.Food
-import com.simplify.app.data.model.Category.Other
-import com.simplify.app.data.model.Category.Shopping
-import com.simplify.app.data.model.Category.Toll
-import com.simplify.app.data.model.Category.Transport
+import com.simplify.app.data.model.Category.Companion.Bills
+import com.simplify.app.data.model.Category.Companion.Food
+import com.simplify.app.data.model.Category.Companion.Other
+import com.simplify.app.data.model.Category.Companion.Shopping
+import com.simplify.app.data.model.Category.Companion.Toll
+import com.simplify.app.data.model.Category.Companion.Transport
 import com.simplify.app.data.model.Payment
 import com.simplify.app.data.model.PaymentSource
 import java.time.LocalDate

@@ -44,7 +44,7 @@ object ImportPlanner {
         }
         val rows = response.transactions.mapIndexed { i, t ->
             val merchant = Privacy.cleanMerchant(t.merchant)
-            StatementRow("t$i", LocalDate.parse(t.date), merchant, sen(t.amount), ruleFor(merchant) ?: Category.entries.firstOrNull { it.name == t.category } ?: Category.Other)
+            StatementRow("t$i", LocalDate.parse(t.date), merchant, sen(t.amount), ruleFor(merchant) ?: runCatching { com.simplify.app.data.repo.Accounts.current.resolveCategory(t.category) }.getOrNull() ?: Category.entries.firstOrNull { it.name == t.category } ?: Category.Other)
         }
         val (dupes, fresh) = rows.partition { r ->
             existing.any { p -> p.time.toLocalDate() == r.date && p.amountSen == r.amountSen && p.merchant.equals(r.merchant, ignoreCase = true) }
@@ -96,7 +96,9 @@ object ImportSession {
 /** One-shot prefill for Quick add (from a screenshot). Taken once, then gone. */
 object QuickAddPrefill {
     init { com.simplify.app.data.session.AccountSessionEffects.register { pending = null } }
-    data class Prefill(val merchant: String, val amountSen: Long?, val category: Category?, val time: LocalDateTime?)
+    data class Prefill(val merchant: String, val amountSen: Long?, val category: Category?, val time: LocalDateTime?,
+        val note: String = "", val kind: com.simplify.app.data.model.PaymentKind = com.simplify.app.data.model.PaymentKind.Expense,
+        val source: PaymentSource = PaymentSource.Screenshot)
 
     private var pending: Prefill? = null
 

@@ -41,7 +41,7 @@ object CaptureNotifications {
             .setContentTitle("Simplify").setContentText("A payment was saved. Unlock to view.").build()
         val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Saved RM ${Money.format(payment.amountSen)}")
-            .setContentText("${payment.merchant} · ${payment.category.name}")
+            .setContentText("${payment.merchant} · ${runCatching { com.simplify.app.data.repo.Accounts.current.categoryTitle(payment.category) }.getOrDefault(payment.category.name)}" + if (payment.needsTypeReview) " · Review expense / transfer" else "")
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags)).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(public)
             .addAction(0, "View / edit", PendingIntent.getActivity(context, 0, open, flags))

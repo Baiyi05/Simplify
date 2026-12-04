@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { categoriesSchema } from "./schemas";
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -68,10 +69,19 @@ export async function readUpload(request: Request, field: "file" | "image") {
   try { form = await new Response(body, { headers: { "Content-Type": contentType } }).formData(); }
   catch { throw new ApiError(400, "INVALID_MULTIPART", "Malformed multipart body."); }
   const fields = [...form.entries()];
-  if (fields.length !== 1 || fields[0][0] !== field || !(fields[0][1] instanceof File)) {
-    throw new ApiError(400, "INVALID_UPLOAD", `Send exactly one file in the '${field}' field.`);
+  const files = fields.filter(([name]) => name === field);
+  const categoryFields = fields.filter(([name]) => name === "categories");
+  if (files.length !== 1 || !(files[0][1] instanceof File) || categoryFields.length > 1 || fields.length !== files.length + categoryFields.length) {
+    throw new ApiError(400, "INVALID_UPLOAD", `Send one '${field}' file and optional categories.`);
   }
-  const file = fields[0][1];
+  let categories: z.infer<typeof categoriesSchema> | undefined;
+  if (categoryFields.length) {
+    const raw = categoryFields[0][1];
+    if (typeof raw !== "string" || raw.length > 20000) throw new ApiError(400, "INVALID_CATEGORIES", "Invalid category catalogue.");
+    try { categories = categoriesSchema.parse(JSON.parse(raw)); }
+    catch { throw new ApiError(400, "INVALID_CATEGORIES", "Invalid category catalogue."); }
+  }
+  const file = files[0][1] as File;
   if (file.size === 0) throw new ApiError(400, "EMPTY_FILE", "The uploaded file is empty.");
   if (file.size > MAX_FILE_BYTES) throw new ApiError(413, "FILE_TOO_LARGE", "File limit is 4 MiB.");
   const bytes = Buffer.from(await file.arrayBuffer());
@@ -84,5 +94,5 @@ export async function readUpload(request: Request, field: "file" | "image") {
       (file.type && file.type !== "application/octet-stream" && file.type !== mime)) {
     throw new ApiError(415, "UNSUPPORTED_FILE", field === "file" ? "Upload a PDF file." : "Upload a PNG, JPEG or WebP image.");
   }
-  return { mime, data: bytes.toString("base64") };
+  return { mime, data: bytes.toString("base64"), categories };
 }

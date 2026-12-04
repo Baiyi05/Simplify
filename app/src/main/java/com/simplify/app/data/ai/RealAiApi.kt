@@ -90,8 +90,11 @@ class RealAiApi(
     private suspend inline fun <reified O : Any> upload(path: String, field: String, bytes: ByteArray, mime: String, name: String): O =
         withContext(Dispatchers.IO) {
             AiUploads.validateSize(bytes.size)
+            val categories = currentCategoryOptions()
+            val type = com.squareup.moshi.Types.newParameterizedType(List::class.java, CategoryOptionDto::class.java)
             val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                .addFormDataPart(field, name, bytes.toRequestBody(mime.toMediaType())).build()
+                .addFormDataPart(field, name, bytes.toRequestBody(mime.toMediaType()))
+                .apply { if (categories.isNotEmpty()) addFormDataPart("categories", moshi.adapter<List<CategoryOptionDto>>(type).toJson(categories)) }.build()
             execute(path, body)
         }
 

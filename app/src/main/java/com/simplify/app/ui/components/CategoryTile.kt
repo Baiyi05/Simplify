@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.simplify.app.data.repo.Accounts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +34,7 @@ val Category.iconRes: Int
         Category.Shopping -> R.drawable.ic_cat_shopping
         Category.Bills -> R.drawable.ic_cat_bills
         Category.Other -> R.drawable.ic_cat_other
+        else -> R.drawable.ic_cat_other
     }
 
 @get:StringRes
@@ -42,6 +46,7 @@ val Category.labelRes: Int
         Category.Shopping -> R.string.category_shopping
         Category.Bills -> R.string.category_bills
         Category.Other -> R.string.category_other
+        else -> R.string.category_other
     }
 
 val Category.colors: CategoryColors
@@ -54,6 +59,7 @@ val Category.colors: CategoryColors
             Category.Shopping -> shopping
             Category.Bills -> bills
             Category.Other -> other
+            else -> other
         }
     }
 
@@ -97,8 +103,24 @@ fun IconTile(
 
 /** Category icon tile. The category name must be shown (or read) next to it. */
 @Composable
-fun CategoryTile(category: Category, modifier: Modifier = Modifier, size: TileSize = TileSize.Medium) =
-    IconTile(category.iconRes, category.colors, modifier, size)
+fun CategoryTile(category: Category, modifier: Modifier = Modifier, size: TileSize = TileSize.Medium) {
+    val icon = categoryVisual(category)
+    IconTile(icon.iconRes, icon.colors, modifier, size)
+}
+
+@Composable
+fun categoryLabel(category: Category): String {
+    val repo = runCatching { Accounts.current }.getOrNull() ?: return androidx.compose.ui.res.stringResource(category.labelRes)
+    val catalogue by repo.categories.collectAsStateWithLifecycle()
+    return catalogue.firstOrNull { it.id == category.name }?.title ?: category.name
+}
+
+@Composable
+fun categoryVisual(category: Category): Category {
+    val repo = runCatching { Accounts.current }.getOrNull() ?: return category
+    val catalogue by repo.categories.collectAsStateWithLifecycle()
+    return catalogue.firstOrNull { it.id == category.name }?.let { Category(it.icon) } ?: category
+}
 
 /** Feature tile on Welcome: sand fill, green ink. */
 @Composable

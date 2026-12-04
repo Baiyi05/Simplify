@@ -63,8 +63,8 @@ class BudgetTest {
     @Test fun csv_hasOnlyKeptFields_andIsSpreadsheetSafe() {
         val p = Payment(1, "=HYPERLINK(\"x\")", 1_250, Category.Food, LocalDateTime.of(2026, 11, 3, 8, 5), note = "a, b")
         val csv = PaymentsCsv.build(listOf(p)).lines()
-        assertEquals("date,merchant,amount_rm,category,note", csv[0])
-        assertEquals("2026-11-03 08:05,\"'=HYPERLINK(\"\"x\"\")\",12.50,Food,\"a, b\"", csv[1])
+        assertEquals("date,merchant,amount_rm,category,note,type,category_id,split_group", csv[0])
+        assertEquals("2026-11-03 08:05,\"'=HYPERLINK(\"\"x\"\")\",12.50,Food,\"a, b\",Expense,Food,", csv[1])
         assertTrue(PaymentsCsv.build(payments).lines().size == payments.size + 2) // header + rows + trailing ""
     }
 }

@@ -5,10 +5,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import com.simplify.app.ui.components.TransactionRow
+import com.simplify.app.util.Money
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -64,6 +75,7 @@ data class SummaryActions(
     val openLastWeek: () -> Unit,
     val openAutoLogSetup: () -> Unit,
     val openImport: () -> Unit,
+    val openPayment: (Long) -> Unit,
 )
 
 @Composable
@@ -116,11 +128,9 @@ fun SummaryScreen(
             BrandTopBar {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BrandMeta(
-                        when (state) {
-                            is SummaryUiState.Content -> stringResource(R.string.summary_header_meta, state.headerMonth, state.day, state.daysInMonth)
-                            is SummaryUiState.FirstRun -> stringResource(R.string.summary_header_meta_empty, state.headerMonth)
-                        },
-                        Modifier.weight(1f, fill = false),
+                        pluralStringResource(R.plurals.summary_header_payment_count, state.paymentCount, state.headerMonth, state.paymentCount),
+                        Modifier.weight(1f, fill = false).clickable(role = Role.Button) { monthSheet = true }.heightIn(min = 44.dp).wrapContentHeight()
+                            .semantics { contentDescription = "Change month" },
                     )
                     PlainIconButton(
                         R.drawable.ic_settings, stringResource(R.string.settings_and_privacy), actions.openSettings,
@@ -139,22 +149,30 @@ fun SummaryScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(state.monthTitle, style = t.screenTitle, color = c.heading, modifier = Modifier.weight(1f).semantics { heading() })
-            if (state is SummaryUiState.Content) {
-                SecondaryButton(stringResource(R.string.summary_month_button), { monthSheet = true })
-            }
+            Text(state.monthTitle, style = t.screenTitle, color = c.heading, modifier = Modifier.weight(1f)
+                .clickable(role = Role.Button) { monthSheet = true }.semantics { heading() })
+            SecondaryButton(stringResource(R.string.summary_month_button), { monthSheet = true })
         }
 
         when (state) {
             is SummaryUiState.Content -> Content(state, actions, thumpToken)
-            is SummaryUiState.FirstRun -> FirstRun(state, actions, onWhatIsAutoLog = { autoLogSheet = true })
+            is SummaryUiState.FirstRun -> {
+                FirstRun(state, actions, onWhatIsAutoLog = { autoLogSheet = true })
+                if (state.payments.isNotEmpty()) SpendLog(state, actions.openPayment)
+            }
         }
         }
     }
 
-    if (monthSheet && state is SummaryUiState.Content) {
+    if (monthSheet) {
         ReceiptSheet(onDismiss = { monthSheet = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(stringResource(R.string.month_sheet_title), style = t.dialogTitle, color = c.heading)
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Previous", { onSelectMonth(state.selectedMonth.minusMonths(1)); monthSheet = false }, Modifier.weight(1f))
+                SecondaryButton("Next", { onSelectMonth(state.selectedMonth.plusMonths(1)); monthSheet = false }, Modifier.weight(1f),
+                    enabled = state.selectedMonth < state.months.maxOf { it.month })
+            }
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 state.months.forEach { option ->
                     SelectChip(
@@ -168,6 +186,7 @@ fun SummaryScreen(
                         minHeight = 48.dp,
                     )
                 }
+            }
             }
         }
     }
@@ -201,6 +220,7 @@ private fun Content(state: SummaryUiState.Content, actions: SummaryActions, thum
         modifier = Modifier.printsOut(),
         thumpToken = thumpToken,
     )
+    SpendLog(state, actions.openPayment)
 
     SectionHeader(
         stringResource(R.string.summary_where_it_went),
@@ -254,10 +274,10 @@ private fun FirstRun(state: SummaryUiState.FirstRun, actions: SummaryActions, on
         setBudgetLabel = stringResource(if (state.budget == null) R.string.summary_set_budget else R.string.summary_edit_budget),
         onSetBudget = actions.openBudget,
     )
-    CheckerPanel(Modifier.padding(top = SimplifyTheme.spacing.xxxl, bottom = SimplifyTheme.spacing.xxxl)) {
+    if (state.payments.isEmpty()) CheckerPanel(Modifier.padding(top = SimplifyTheme.spacing.xxxl, bottom = SimplifyTheme.spacing.xxxl)) {
         Illustration(R.drawable.illus_summary_empty, Modifier.align(Alignment.CenterHorizontally))
         Text(
-            stringResource(R.string.summary_nothing_yet),
+            "No spending logged in ${state.monthName}.",
             style = SimplifyTheme.type.dialogTitle,
             color = c.heading,
             textAlign = TextAlign.Center,
@@ -269,6 +289,21 @@ private fun FirstRun(state: SummaryUiState.FirstRun, actions: SummaryActions, on
         }
         SecondaryButton(stringResource(R.string.summary_bring_in_pdf), actions.openImport, Modifier.fillMaxWidth().padding(top = 8.dp))
     }
+}
+
+@Composable
+private fun SpendLog(state: SummaryUiState, onOpenPayment: (Long) -> Unit) {
+    var visible by rememberSaveable(state.selectedMonth.toString()) { mutableIntStateOf(10) }
+    SectionHeader("Spend log", Modifier.padding(top = SimplifyTheme.spacing.xl))
+    val shown = state.payments.take(visible)
+    shown.forEachIndexed { index, payment ->
+        TransactionRow(payment.merchant, payment.category, Money.format(payment.amountSen),
+            meta = payment.time.format(DateTimeFormatter.ofPattern("d MMM · HH:mm", Locale.ENGLISH)) + if (payment.splitGroup != null) " · Split part" else "",
+            onClick = { onOpenPayment(payment.id) }, divider = index < shown.lastIndex)
+    }
+    if (visible < state.payments.size) SecondaryButton("Show more (${state.payments.size - visible})", { visible += 20 },
+        Modifier.fillMaxWidth().padding(top = 10.dp))
+    Spacer(Modifier.height(SimplifyTheme.spacing.xl))
 }
 
 /** The receipt slides down out of the slot under the header while it prints. */

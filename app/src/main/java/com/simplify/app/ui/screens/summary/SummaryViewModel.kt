@@ -7,6 +7,7 @@ import com.simplify.app.data.model.Budget
 import com.simplify.app.data.model.BudgetBook
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
+import com.simplify.app.data.model.paymentCount
 import com.simplify.app.data.repo.AccountRepository
 import com.simplify.app.data.repo.Accounts
 import com.simplify.app.ui.screens.ask.WeekMath
@@ -58,6 +59,10 @@ sealed interface SummaryUiState {
     val headerMonth: String
     val monthTitle: String
     val monthName: String
+    val selectedMonth: YearMonth
+    val months: List<MonthOption>
+    val payments: List<Payment>
+    val paymentCount: Int get() = payments.paymentCount()
 
     data class Content(
         override val contentKey: String,
@@ -73,8 +78,9 @@ sealed interface SummaryUiState {
         val callout: CalloutUi?,
         val lastWeekRange: String?,
         val lastWeekAmount: String?,
-        val months: List<MonthOption>,
-        val selectedMonth: YearMonth,
+        override val months: List<MonthOption>,
+        override val selectedMonth: YearMonth,
+        override val payments: List<Payment>,
     ) : SummaryUiState
 
     data class FirstRun(
@@ -86,6 +92,10 @@ sealed interface SummaryUiState {
         val budget: String? = null,
         /** Spent this month ("0.00" for a new account). */
         val amount: String = "0.00",
+        override val selectedMonth: YearMonth,
+        override val months: List<MonthOption>,
+        override val payments: List<Payment>,
+        val hasOtherPayments: Boolean,
     ) : SummaryUiState
 }
 
@@ -94,11 +104,11 @@ class SummaryViewModel(private val repo: AccountRepository = Accounts.current) :
 
     /** Live: any payment or budget change anywhere shows here at once. */
     val state: StateFlow<SummaryUiState> =
-        combine(repo.payments, repo.budgets, selectedMonth) { p, b, m -> SummaryStateFactory.build(p, b, m, repo.today()) }
+        combine(repo.expenses, repo.budgets, selectedMonth) { p, b, m -> SummaryStateFactory.build(p, b, m, repo.today()) }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(5_000),
-                SummaryStateFactory.build(repo.payments.value, repo.budgets.value, selectedMonth.value, repo.today()),
+                SummaryStateFactory.build(repo.expenses.value, repo.budgets.value, selectedMonth.value, repo.today()),
             )
 
     fun selectMonth(month: YearMonth) {
@@ -110,19 +120,21 @@ class SummaryViewModel(private val repo: AccountRepository = Accounts.current) :
 object SummaryStateFactory {
     fun build(payments: List<Payment>, budgets: BudgetBook, month: YearMonth, today: LocalDate): SummaryUiState {
         val current = YearMonth.from(today)
-        val headerMonth = current.format(SHORT).uppercase(Locale.ENGLISH)
+        val headerMonth = month.format(SHORT).uppercase(Locale.ENGLISH)
         val budget = budgets.forMonth(month)
-        val inMonth = payments.filter { YearMonth.from(it.time) == month }
+        val inMonth = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { YearMonth.from(it.time) == month }.sortedWith(compareByDescending<Payment> { it.time }.thenByDescending { it.id })
+        val months = (payments.map { YearMonth.from(it.time) } + current + month).distinct().sortedDescending().map { MonthOption(it, it.format(LONG)) }
         val spentSen = inMonth.sumOf { it.amountSen }
         val key = "$month-${budget.monthlySen}"
 
-        // A new account (no payments yet) or no budget: the first-run receipt.
+        // A simpler receipt for an empty month or an unset budget; existing logs still show.
         val budgetSen = budget.monthlySen
-        if (payments.isEmpty() || budgetSen == null) {
+        if (inMonth.isEmpty() || budgetSen == null) {
             return SummaryUiState.FirstRun(
-                key, headerMonth, current.format(LONG), current.format(NAME),
+                key, headerMonth, month.format(LONG), month.format(NAME),
                 budget = budgetSen?.let { "RM " + Money.formatShort(it) },
-                amount = Money.format(payments.filter { YearMonth.from(it.time) == current }.sumOf { it.amountSen }),
+                amount = Money.format(spentSen),
+                selectedMonth = month, months = months, payments = inMonth, hasOtherPayments = payments.isNotEmpty(),
             )
         }
 
@@ -131,7 +143,7 @@ object SummaryStateFactory {
         val status = budgetStatus(spentSen, budgetSen)
         val leftSen = budgetSen - spentSen
         val lastWeekStart = WeekMath.lastWeekStart(today)
-        val lastWeekSen = payments.filter { it.time.toLocalDate() in lastWeekStart..lastWeekStart.plusDays(6) }.sumOf { it.amountSen }
+        val lastWeekSen = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { it.time.toLocalDate() in lastWeekStart..lastWeekStart.plusDays(6) }.sumOf { it.amountSen }
 
         return SummaryUiState.Content(
             contentKey = key,
@@ -139,20 +151,21 @@ object SummaryStateFactory {
             monthTitle = month.format(LONG),
             monthName = month.format(NAME),
             day = today.dayOfMonth,
-            daysInMonth = current.lengthOfMonth(),
+            daysInMonth = month.lengthOfMonth(),
             amount = Money.format(spentSen),
             status = status,
             stats = listOf(
                 if (leftSen >= 0) StatUi(Money.format(leftSen), StatKind.Left) else StatUi(Money.format(-leftSen), StatKind.Over),
                 StatUi(Money.formatShort(budgetSen), StatKind.Budget),
-                if (isCurrent) StatUi(daysLeft.toString(), StatKind.DaysLeft) else StatUi(inMonth.size.toString(), StatKind.Payments),
+                if (isCurrent) StatUi(daysLeft.toString(), StatKind.DaysLeft) else StatUi(inMonth.paymentCount().toString(), StatKind.Payments),
             ),
             rows = rows(inMonth, budget),
             callout = if (isCurrent) callout(payments, month, today, status, leftSen, daysLeft) else null,
             lastWeekRange = weekRange(lastWeekStart).takeIf { isCurrent && lastWeekSen > 0 },
             lastWeekAmount = ("RM " + Money.format(lastWeekSen)).takeIf { isCurrent && lastWeekSen > 0 },
-            months = (payments.map { YearMonth.from(it.time) } + current).distinct().sortedDescending().map { MonthOption(it, it.format(LONG)) },
+            months = months,
             selectedMonth = month,
+            payments = inMonth,
         )
     }
 
@@ -205,7 +218,11 @@ object SummaryNotes {
         Category.Shopping to "shopping", Category.Bills to "bills", Category.Other to "other spending",
     )
 
-    private fun name(c: Category) = names.getValue(c)
+    private fun name(c: Category): String {
+        val display = runCatching { Accounts.current.categoryTitle(c) }.getOrNull()
+        val original = com.simplify.app.data.repo.AccountRepository.defaultCategories().firstOrNull { it.id == c.name }?.title
+        return if (display != null && display != original) display else names[c] ?: display ?: c.name
+    }
     private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 
     /**
@@ -214,8 +231,8 @@ object SummaryNotes {
      */
     fun spike(payments: List<Payment>, today: LocalDate): String? {
         fun sum(c: Category, from: LocalDate, to: LocalDate) =
-            payments.filter { it.category == c && it.time.toLocalDate() in from..to }.sumOf { it.amountSen }
-        return Category.entries.mapNotNull { c ->
+            payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { it.category == c && it.time.toLocalDate() in from..to }.sumOf { it.amountSen }
+        return (Category.entries + payments.map { it.category }).distinct().mapNotNull { c ->
             val week = sum(c, today.minusDays(6), today)
             val usual = sum(c, today.minusDays(27), today.minusDays(7)) / 3.0
             if (usual <= 0 || week < 1_000 || week < usual * 1.5) null else c to week / usual
@@ -231,16 +248,16 @@ object SummaryNotes {
 
     /** "Biggest payment this week: Unifi, RM 100.00." (the last 7 days) */
     fun biggestThisWeek(payments: List<Payment>, today: LocalDate): String? =
-        payments.filter { it.time.toLocalDate() in today.minusDays(6)..today }.maxByOrNull { it.amountSen }
+        payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { it.time.toLocalDate() in today.minusDays(6)..today }.maxByOrNull { it.amountSen }
             ?.let { "Biggest payment this week: ${it.merchant}, RM ${Money.format(it.amountSen)}." }
 
     /** "Toll and food went up the most." Against the month before. */
     fun wentUp(payments: List<Payment>, month: YearMonth): String? {
-        fun totals(m: YearMonth) = payments.filter { YearMonth.from(it.time) == m }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountSen } }
+        fun totals(m: YearMonth) = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { YearMonth.from(it.time) == m }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountSen } }
         val now = totals(month)
         val before = totals(month.minusMonths(1))
         if (before.isEmpty()) return null
-        val up = Category.entries.map { it to (now[it] ?: 0L) - (before[it] ?: 0L) }.filter { it.second > 0 }.sortedByDescending { it.second }
+        val up = (Category.entries + payments.map { it.category }).distinct().map { it to (now[it] ?: 0L) - (before[it] ?: 0L) }.filter { it.second > 0 }.sortedByDescending { it.second }
         return when (up.size) {
             0 -> null
             1 -> "${cap(name(up[0].first))} went up the most."

@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -148,11 +148,7 @@ fun AnswerTable(rows: List<TableRow>, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * The Ask AI input area: a sideways-scrolling row of suggestion chips, then the text
- * field and Send. Sits on paper with a tan rule on top. The chip row has room on the
- * right and below, so the chips' hard shadows are never clipped by the scroll edge.
- */
+/** One-line composer that grows with the message, keeping Send / Stop alongside it. */
 @Composable
 fun ChatComposer(
     text: String,
@@ -160,9 +156,6 @@ fun ChatComposer(
     onSend: () -> Unit,
     sendLabel: String,
     placeholder: String,
-    suggestions: List<String>,
-    onSuggestion: (String) -> Unit,
-    suggestionsLabel: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     pending: Boolean = false,
@@ -171,47 +164,29 @@ fun ChatComposer(
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(c.surface)
-            .drawBehind { drawLine(c.divider, Offset(0f, 0.5.dp.toPx()), Offset(size.width, 0.5.dp.toPx()), 1.dp.toPx()) }
-            .padding(top = 8.dp, bottom = 10.dp)
-    ) {
-        if (suggestions.isNotEmpty()) LazyRow(
-            Modifier.fillMaxWidth().semantics { contentDescription = suggestionsLabel },
-            // end/bottom padding = room for the 2dp shadow, inside the scrolling area
-            contentPadding = PaddingValues(start = 16.dp, end = 18.dp, top = 0.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // Same look while an answer is on its way (design); taps are ignored until then.
-            items(suggestions) { s -> SecondaryButton(s, { if (enabled && !pending) onSuggestion(s) }, enabled = enabled && !pending) }
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+    Row(modifier.fillMaxWidth().background(c.background).padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("chat-composer")
+            .animateContentSize()
             .drawBehind {
-                drawRect(c.shadowSmall, topLeft = Offset(3.dp.toPx(), 3.dp.toPx()))
                 drawRect(c.surface)
                 drawRect(if (focused) c.focus else c.border, style = Stroke(if (focused) 2.dp.toPx() else 1.dp.toPx()))
-            }.padding(12.dp)) {
+            }.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             androidx.compose.foundation.text.BasicTextField(
                 value = text, onValueChange = { onText(it.take(4000)) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp)
+                modifier = Modifier.weight(1f)
                     .onFocusChanged { focused = it.isFocused }
                     .semantics { contentDescription = placeholder },
                 textStyle = t.body.copy(color = c.text), minLines = 1, maxLines = 5,
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(c.caret),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
                 decorationBox = { inner ->
-                    androidx.compose.foundation.layout.Box {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
                         if (text.isEmpty()) Text(placeholder, style = t.body, color = c.textSecondary)
                         inner()
                     }
                 },
             )
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (pending) "Thinking…" else if (text.length > 3600) "${text.length} / 4000" else "YOUR SPENDING, EXPLAINED",
-                    style = t.meta, color = c.textSecondary, modifier = Modifier.weight(1f).padding(bottom = 8.dp))
                 val canClick = pending || (enabled && text.isNotBlank())
                 val fill = if (pending) c.primary else if (canClick) c.accent else c.surfaceSunken
                 androidx.compose.foundation.layout.Box(
@@ -222,8 +197,6 @@ fun ChatComposer(
                         if (pending) "Stop response" else sendLabel, Modifier.size(22.dp),
                         tint = if (pending) c.onPrimary else if (canClick) c.onAccent else c.textSecondary)
                 }
-            }
-        }
     }
 }
 

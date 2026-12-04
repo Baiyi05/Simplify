@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-export const categorySchema = z.enum(["Food", "Transport", "Toll", "Shopping", "Bills", "Other"]);
+export const categorySchema = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
+export const categoriesSchema = z.array(z.object({ id: categorySchema, name: z.string().trim().min(1).max(40), enabled: z.boolean().optional() }).strict()).max(100)
+  .refine(rows => new Set(rows.map(row => row.id)).size === rows.length, "Duplicate category id");
+export const defaultCategoryIds = ["Food", "Transport", "Toll", "Shopping", "Bills", "Other"];
+export function allowedCategories(options?: z.infer<typeof categoriesSchema>, includeDisabled = false) {
+  const ids = options?.length ? options.filter(row => includeDisabled || row.enabled !== false).map(row => row.id) : defaultCategoryIds;
+  return z.enum([...new Set([...ids, "Other"])] as [string, ...string[]]);
+}
 const money = z.number().finite().min(0).max(1_000_000_000);
 const label = z.string().trim().min(1).max(240);
 const date = z.iso.date();
@@ -13,7 +20,8 @@ export const askRequestSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   budget: money, spent: money, days_left: z.number().int().min(0).max(31),
   budget_set: z.boolean().optional(),
-  by_category: z.array(z.object({ category: categorySchema, spent: money, limit: money, limit_set: z.boolean().optional() }).strict()).max(6)
+  categories: categoriesSchema.optional(),
+  by_category: z.array(z.object({ category: categorySchema, spent: money, limit: money, limit_set: z.boolean().optional() }).strict()).max(100)
     .refine(rows => new Set(rows.map(row => row.category)).size === rows.length, "Duplicate category"),
   recent: z.array(transactionSchema).max(500),
 }).strict();
@@ -24,7 +32,7 @@ export const askResponseSchema = z.object({
 }).strict();
 
 export const insightsRequestSchema = z.object({
-  week_start: date, transactions: z.array(transactionSchema).max(1000),
+  week_start: date, transactions: z.array(transactionSchema).max(1000), categories: categoriesSchema.optional(),
 }).strict();
 export const insightsResponseSchema = z.object({
   notes: z.array(z.object({ category: categorySchema, text: z.string().min(1).max(1000) }).strict()).max(12),
@@ -36,13 +44,14 @@ export const statementResponseSchema = z.object({
     date, merchant: label, amount: money, reason: z.string().min(1).max(200),
   }).strict()).max(1000),
 }).strict();
-export const statementTextRequestSchema = z.object({ text: z.string().trim().min(1) }).strict();
+export const statementTextRequestSchema = z.object({ text: z.string().trim().min(1), categories: categoriesSchema.optional() }).strict();
 // Null means the file is unreadable, not a statement, or missing required evidence.
 export const statementExtractionSchema = z.object({ result: statementResponseSchema.nullable() }).strict();
 export const receiptExtractionSchema = z.object({ result: transactionSchema.nullable() }).strict();
 
 export const quickAddRequestSchema = z.object({
   text: z.string().trim().min(1).max(4000), now: z.iso.datetime({ offset: true }),
+  categories: categoriesSchema.optional(),
 }).strict();
 export const quickAddResponseSchema = z.object({
   amount: money, merchant: z.string().max(240), when: z.iso.datetime({ offset: true }),

@@ -42,16 +42,18 @@ object BudgetReminderRuntime {
         initialized = true
         val app = context.applicationContext
         BudgetNotifications.channels(app)
+        BillNotifications.channel(app)
         AccountSessionEffects.register { BudgetNotifications.cancelVisible(app) }
+        AccountSessionEffects.register { BillNotifications.cancelVisible(app) }
         refreshPermissions(app)
         scope.launch {
             SessionStore.session.collectLatest { session ->
                 if (session.mode != SessionMode.Google) { BudgetReminderScheduler.update(app, false); return@collectLatest }
                 val repo = runCatching { Accounts.current }.getOrNull() ?: return@collectLatest
-                combine(repo.payments, repo.budgets, repo.settings, _permissions) { _, _, _, _ -> repo.settings.value }
+                combine(repo.payments, repo.budgets, repo.settings, repo.templates, _permissions) { _, _, _, _, _ -> repo.settings.value }
                     .debounce(1000) // Do not warn on intermediate budget digits while the user is typing.
                     .collect { settings ->
-                        BudgetReminderScheduler.update(app, settings.alertAt80 || settings.sundaySummary)
+                        BudgetReminderScheduler.update(app, settings.alertAt80 || settings.sundaySummary || repo.templates.value.any { it.intervalMonths > 0 && !it.paused })
                         try { evaluate(app) }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { /* Retry at the next committed change or scheduled check. */ }
@@ -73,7 +75,11 @@ object BudgetReminderRuntime {
         val repo = runCatching { Accounts.current }.getOrNull() ?: return 0
         val generation = SessionStore.generation
         val owner = AppEntryRequests.owner()
+        BillNotifications.cancelInactive(context, owner, repo.templates.value.filter {
+            !it.paused && it.intervalMonths > 0 && java.time.LocalDate.parse(it.nextDate) <= now.toLocalDate()
+        }.map { it.id }.toSet())
         BudgetNotifications.channels(context)
-        return repo.deliverBudgetReminders(now, generation) { BudgetNotifications.post(context, it, owner, generation) }
+        return repo.deliverBudgetReminders(now, generation) { BudgetNotifications.post(context, it, owner, generation) } +
+            repo.deliverBillReminders(now, generation) { BillNotifications.post(context, it, owner, generation) }
     }
 }

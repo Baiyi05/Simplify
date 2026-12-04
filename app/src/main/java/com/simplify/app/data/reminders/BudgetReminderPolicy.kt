@@ -12,11 +12,12 @@ data class BudgetReminder(val key: String, val kind: ReminderKind, val title: St
 
 /** Pure local calculations: no AI call, no network, no account identifiers in the content. */
 object BudgetReminderPolicy {
-    fun due(now: LocalDateTime, payments: List<Payment>, budgets: BudgetBook, settings: AccountSettings): List<BudgetReminder> {
+    fun due(now: LocalDateTime, payments: List<Payment>, budgets: BudgetBook, settings: AccountSettings,
+        categoryTitle: (Category) -> String = { it.name }): List<BudgetReminder> {
         val result = mutableListOf<BudgetReminder>()
         val month = YearMonth.from(now)
         val limit = budgets.forMonth(month).monthlySen
-        val spent = payments.filter { YearMonth.from(it.time) == month }.sumOf { it.amountSen }
+        val spent = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { YearMonth.from(it.time) == month }.sumOf { it.amountSen }
         if (settings.alertAt80 && limit != null && spent > 0 &&
             (limit == 0L || spent.toBigInteger() * 5.toBigInteger() >= limit.toBigInteger() * 4.toBigInteger())) {
             val percent = if (limit > 0) (spent.toBigInteger() * 100.toBigInteger() / limit.toBigInteger()).toString() else null
@@ -32,13 +33,13 @@ object BudgetReminderPolicy {
             if (now >= due && now < due.plusDays(1)) {
                 val start = sunday.minusDays(6)
                 val end = sunday.plusDays(1).atStartOfDay()
-                val rows = payments.filter { it.time >= start.atStartOfDay() && it.time < end && it.time <= now }
+                val rows = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { it.time >= start.atStartOfDay() && it.time < end && it.time <= now }
                 val total = rows.sumOf { it.amountSen }
                 val top = rows.groupBy { it.category }.mapValues { (_, p) -> p.sumOf { it.amountSen } }.maxByOrNull { it.value }
                 val date = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
                 val cutoff = if (now < end) "so far" else "completed week"
-                val text = "${start.format(date)} – ${sunday.format(date)} ($cutoff): RM ${Money.format(total)} across ${rows.size} ${if (rows.size == 1) "payment" else "payments"}." +
-                    (top?.let { " Top category: ${it.key.name}, RM ${Money.format(it.value)}." } ?: " No spending recorded.")
+                val text = "${start.format(date)} – ${sunday.format(date)} ($cutoff): RM ${Money.format(total)} across ${rows.paymentCount()} ${if (rows.paymentCount() == 1) "payment" else "payments"}." +
+                    (top?.let { " Top category: ${categoryTitle(it.key)}, RM ${Money.format(it.value)}." } ?: " No spending recorded.")
                 result += BudgetReminder("sunday:$start", ReminderKind.Sunday, "Your Sunday spending summary", text)
             }
         }

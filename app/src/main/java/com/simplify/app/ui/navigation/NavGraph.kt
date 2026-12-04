@@ -199,6 +199,7 @@ private fun SimplifyNavGraph() {
                     openLastWeek = { nav.navigate(Routes.lastWeek(Tab.Summary)) },
                     openAutoLogSetup = { nav.navigate(Routes.AUTOLOG_SETUP) },
                     openImport = { nav.openTab(Tab.Add) },
+                    openPayment = { nav.navigate(Routes.payment(it)) },
                 ),
                 bottomBar = { bar(Tab.Summary) },
             )
@@ -214,7 +215,7 @@ private fun SimplifyNavGraph() {
             QuickAddRoute(onBack = { nav.popBackStack() }, onSaved = { nav.backToSpending() })
         }
         composable(Routes.PAYMENT, arguments = listOf(navArgument(PaymentDetailViewModel.ARG_ID) { type = NavType.LongType })) {
-            PaymentDetailRoute(onBack = { nav.popBackStack() }, onDone = { nav.backToSpending() })
+            PaymentDetailRoute(onBack = { nav.popBackStack() }, onDone = { nav.backToSpending() }, onQuickAdd = { nav.navigate(Routes.QUICK_ADD) })
         }
         composable(Tab.Add.route) { TabRoot(Tab.Add) {
             AddRoute(

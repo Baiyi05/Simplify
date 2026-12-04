@@ -1,4 +1,14 @@
 # Simplify AI API (v0)
+All five endpoints accept an optional account category catalogue. JSON requests use
+`categories: [{"id":"custom_<uuid>","name":"Pet care","enabled":true}]`; receipt/PDF
+multipart requests use an optional `categories` JSON text field alongside the file.
+Maximum 100 unique IDs (1–80 letters/digits/underscore/hyphen), names 1–40 characters.
+Category values in transactions and AI results are stable IDs, not display names.
+Without a catalogue, the six built-in IDs remain the default. Disabled categories
+may appear in historical analysis but cannot be assigned by AI to new transactions.
+The client sends expense transactions only for spending/budget analysis; income and
+internal transfers are kept locally and excluded from spending totals.
+
 Base URL: BuildConfig.AI_BASE_URL. All JSON. The app stores everything in SQLite (Room);
 the backend is stateless — every request carries the data it needs.
 Never send wallet ID, phone number or full notification text.

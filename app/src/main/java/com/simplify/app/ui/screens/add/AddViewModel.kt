@@ -91,7 +91,7 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
                         merchant = Privacy.cleanMerchant(r.merchant.orEmpty()),
                         amountSen = r.amount?.let { BigDecimal(it.toString()).movePointRight(2).toLong() },
                         category = repo.categoryRuleFor(Privacy.cleanMerchant(r.merchant.orEmpty()))
-                            ?: r.category?.let { c -> Category.entries.firstOrNull { it.name == c } },
+                            ?: r.category?.let { c -> repo.resolveCategory(c) },
                         time = r.date?.let(AiDates::receiptTime),
                     )
                 )

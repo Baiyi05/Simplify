@@ -4,6 +4,14 @@ Android 记账 App，AI 后端位于 [`backend`](backend/README.md)。
 
 ## Android AI 接入
 
+### 本机 Release 签名
+
+`./gradlew :app:assembleRelease` 会从项目根目录的 `keystore.properties` 读取 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。配置存在时生成已签名的 `app/build/outputs/apk/release/app-release.apk`；没有配置时只生成未签名包。
+
+本机发布密钥在 `signing/simplify-release.p12`，密码在 `keystore.properties`；两者均被 Git 忽略，必须一起做离线备份，后续直接分发 APK 的更新应复用此密钥。公开证书与 Google 登录配置指引保存在 `signing/RELEASE-KEY-README.txt`。Release 使用新证书，需要在 Google Cloud 为 `com.simplify.app` 登记对应的 Release SHA-1；上架 Play App Signing 时还需登记 Play 的应用签名证书。
+
+此 Release 签名与之前的 Debug 不同，不能直接覆盖 Debug 安装。卸载会清空本机 Room 数据；CSV 导出可保留记录，但当前 App 尚无 CSV 恢复入口。
+
 默认使用真实后端 `https://simplify-backend-six.vercel.app/`，包括预算问答、
 每周分析、自然语言记账、PDF 导入和付款截图识别。
 APK 仅包含公开后端地址，OpenRouter 密钥保留在 Vercel。
@@ -191,6 +199,17 @@ Android、厂商省电限制或 TNG 未发出通知都可能导致无法捕获�
 - Google 登录的 SDK 交换、nonce、令牌存储、账户隔离已有测试；真实账号授权和 Google 控制台 SHA 配置仍需手机验收。真实 TNG 通知、HONOR 限制设置和后台保活也需对应设备验收。
 - CSV 系统保存位置的选择和完整写盘流程尚未在设备测试中覆盖；导出逻辑和格式已检查。
 - AI 历史记录可持久保存与重新打开，但当前后端为单轮问答，没有自动携带前几轮对话上下文。
-- 账单详情目前编辑分类、日期与备注，尚无金额 / 商户编辑字段；错误金额需删除重录。
+- 账单详情现已支持金额、商户、类型、分类、日期和备注编辑；详见下方记账流程更新。
 - AI API 仍未校验 Supabase JWT 或按用户限额，公开发行前应补访问控制。Room 账本没有云端备份，这是当前产品设定。
-- AI 对账、内部转账识别、订阅提醒和月底预测是后续建议，尚未实现，也没有用空按钮冒充这些能力。
+- AI 自动对账、内部转账自动识别、订阅自动识别和月底预测尚未实现；本次已补手动交易类型与月度账单提醒，见下方更新。
+
+## 记账流程更新（2026-12-04）
+
+- 账户 Room 库升级为 v6，迁移保留旧账单、分类规则、预算和聊天。分类使用稳定字符串 ID，新增、改名、选图标、归档均保存在当前账户；记账、详情、导入、筛选、预算和统计共用分类目录。新建分类直接选中，保留当前输入。
+- 账单支持 Expense / Income / Transfer。消费总额、预算、周报、预算通知和消费小组件只统计 Expense；账单列表显示三种类型及各自筛选合计。TNG 充值仍被忽略；无法判断是否内部转账的 DuitNow 转出标记为 Review type，用户在详情确认，不能仅凭转账通知可靠识别账户归属。
+- 详情可编辑金额、商户、类型、分类、日期、备注。Record again 和常用模板预填今天的时间，进入表单后由用户确认保存，不会直接重复入账。
+- Spending 的 Filters 支持起止日期（含边界）、任意分类、金额上下限和交易类型，可组合商户/备注搜索，并分别展示支出、收入、转账合计。
+- 从账单详情保存常用模板或 Monthly bill，Spending → Templates & bills 管理。月度账单支持首个到期日、暂停/恢复、确认已付；确认与下次到期更新为同一事务，重复点击不重复记账。31 日在短月使用月末，之后恢复原日期。逾期确认登记今天一笔并移到下一个未来周期，不自动补记漏掉的月份。
+- 到期日 09:00 后本机检查月度提醒，现有 WorkManager 每 15 分钟提供后台补充，通知去重、权限拒绝不消耗提醒、切换账户清除通知；系统省电/强制停止可能延迟提醒。Demo 不发送真实通知。提醒不会自动创建实际支出。
+- Split saved expense 支持 2–20 个分类分项，所有金额必须大于零且精确等于原金额，原记录和分项在同一事务保存。分项共享 splitGroup；列表分别展示，消费总额保持不变，保存后的提示提供 Undo。拆分前需先保存其他编辑。
+- 五个 AI API 接收当前账户分类目录；AI 返回稳定分类 ID，后端限制到允许的目录，归档分类仅用于历史分析。CSV 增加交易类型、分类 ID、分组 ID，避免导出时丢失新含义。账本仍仅存本机，不向 Supabase 保存账单。

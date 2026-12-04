@@ -9,8 +9,8 @@ import androidx.room.TypeConverters
  * accounts never mixes their data and Delete all my data clears only the current one.
  */
 @Database(
-    entities = [PaymentEntity::class, CategoryRuleEntity::class, CategoryLimitEntity::class, MonthBudgetEntity::class, AccountSettingsEntity::class, AiChatTurnEntity::class, AiInsightEntity::class, NotificationCaptureEntity::class, BudgetReminderReceipt::class, AiConversationEntity::class],
-    version = 5,
+    entities = [PaymentEntity::class, CategoryRuleEntity::class, CategoryLimitEntity::class, MonthBudgetEntity::class, AccountSettingsEntity::class, AiChatTurnEntity::class, AiInsightEntity::class, NotificationCaptureEntity::class, BudgetReminderReceipt::class, AiConversationEntity::class, CategoryEntity::class, PaymentTemplateEntity::class],
+    version = 6,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -18,6 +18,17 @@ abstract class AccountDatabase : RoomDatabase() {
     abstract fun dao(): AccountDao
 
     companion object {
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE payments ADD COLUMN kind TEXT NOT NULL DEFAULT 'Expense'")
+                db.execSQL("ALTER TABLE payments ADD COLUMN splitGroup TEXT")
+                db.execSQL("ALTER TABLE payments ADD COLUMN needsTypeReview INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE payments SET needsTypeReview = 1 WHERE source = 'AutoLog' AND note = 'DuitNow transfer'")
+                db.execSQL("CREATE TABLE IF NOT EXISTS categories (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, nameKey TEXT NOT NULL, icon TEXT NOT NULL, archived INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_categories_nameKey ON categories(nameKey)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS payment_templates (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, merchant TEXT NOT NULL, amountSen INTEGER NOT NULL, category TEXT NOT NULL, kind TEXT NOT NULL, note TEXT NOT NULL, intervalMonths INTEGER NOT NULL, nextDate TEXT NOT NULL, anchorDay INTEGER NOT NULL, paused INTEGER NOT NULL, notifiedDate TEXT)")
+            }
+        }
         val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE ai_chat_turns ADD COLUMN conversationId TEXT NOT NULL DEFAULT 'legacy'")

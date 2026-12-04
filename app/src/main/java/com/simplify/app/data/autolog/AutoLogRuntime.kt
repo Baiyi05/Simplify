@@ -37,7 +37,7 @@ object AutoLogRuntime {
                 _status.value = _status.value.copy(message = "Waiting for a TNG payment")
                 if (session.mode == SessionMode.None) { refresh(app); return@collectLatest }
                 val repo = runCatching { Accounts.current }.getOrNull() ?: return@collectLatest
-                combine(repo.settings, repo.captureStats, repo.payments, repo.budgets) { _, _, _, _ -> Unit }.collect { refresh(app) }
+                combine(repo.settings, repo.captureStats, repo.expenses, repo.budgets, repo.categories) { _, _, _, _, _ -> Unit }.collect { refresh(app) }
             }
         }
     }

@@ -11,6 +11,18 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AccountDao {
+    @Query("SELECT * FROM categories ORDER BY rowid") fun observeCategories(): Flow<List<CategoryEntity>>
+    @Query("SELECT * FROM categories ORDER BY rowid") suspend fun categories(): List<CategoryEntity>
+    @Upsert suspend fun putCategory(category: CategoryEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun seedCategories(categories: List<CategoryEntity>)
+    @Query("DELETE FROM categories") suspend fun clearCategories()
+    @Query("SELECT * FROM payment_templates ORDER BY intervalMonths DESC, nextDate, title") fun observeTemplates(): Flow<List<PaymentTemplateEntity>>
+    @Query("SELECT * FROM payment_templates ORDER BY nextDate") suspend fun templates(): List<PaymentTemplateEntity>
+    @Query("SELECT * FROM payment_templates WHERE id = :id") suspend fun template(id: String): PaymentTemplateEntity?
+    @Upsert suspend fun putTemplate(template: PaymentTemplateEntity)
+    @Query("DELETE FROM payment_templates WHERE id = :id") suspend fun deleteTemplate(id: String)
+    @Query("DELETE FROM payment_templates") suspend fun clearTemplates()
+    @Query("SELECT * FROM payments WHERE splitGroup = :group") suspend fun splitParts(group: String): List<PaymentEntity>
     @Query("SELECT c.*, (SELECT COUNT(*) FROM ai_chat_turns t WHERE t.conversationId = c.id) AS turnCount, (SELECT question FROM ai_chat_turns t WHERE t.conversationId = c.id ORDER BY t.rowid DESC LIMIT 1) AS lastQuestion FROM ai_conversations c ORDER BY c.updatedAtMillis DESC, c.rowid DESC")
     fun observeConversations(): Flow<List<AiConversationSummary>>
     @Query("SELECT c.*, (SELECT COUNT(*) FROM ai_chat_turns t WHERE t.conversationId = c.id) AS turnCount, (SELECT question FROM ai_chat_turns t WHERE t.conversationId = c.id ORDER BY t.rowid DESC LIMIT 1) AS lastQuestion FROM ai_conversations c ORDER BY c.updatedAtMillis DESC, c.rowid DESC")
@@ -102,6 +114,7 @@ interface AccountDao {
 
     @Transaction
     suspend fun clearAll() {
+        clearCategories(); clearTemplates()
         clearReminderReceipts()
         clearCaptures()
         clearChatHistory(); clearInsights()

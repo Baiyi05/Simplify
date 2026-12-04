@@ -31,7 +31,7 @@ object Accounts {
         if (factory != null) return
         val app = context.applicationContext
         factory = { name -> Room.databaseBuilder(app, AccountDatabase::class.java, name)
-            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5).build() }
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5, AccountDatabase.MIGRATION_5_6).build() }
     }
 
     /** Tests: in-memory or temporary databases. */

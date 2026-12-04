@@ -18,6 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -63,6 +69,7 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     val b = s.budget
+    val focus = LocalFocusManager.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val permissions by com.simplify.app.platform.BudgetReminderRuntime.permissions.collectAsStateWithLifecycle()
     val session by com.simplify.app.data.session.SessionStore.session.collectAsStateWithLifecycle()
@@ -95,9 +102,9 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
         toast = {
             toast?.let { tt ->
                 SimplifyToast(
-                    boldLead(stringResource(R.string.budget_saved_lead), stringResource(R.string.budget_saved_rest, stringResource(tt.category.labelRes), Money.formatShort(tt.limitSen))),
+                    boldLead(stringResource(R.string.budget_saved_lead), stringResource(R.string.budget_saved_rest, com.simplify.app.ui.components.categoryLabel(tt.category), Money.formatShort(tt.limitSen))),
                     onDismiss = { viewModel.dismiss(tt) },
-                    onAction = { viewModel.undo(tt) },
+                    onAction = { focus.clearFocus(); viewModel.undo(tt) },
                 )
             }
         },
@@ -105,13 +112,12 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
         if (s.errors.persistence) com.simplify.app.ui.components.WarningCallout(
             androidx.compose.ui.text.AnnotatedString(stringResource(R.string.budget_save_failed)),
         )
-        SimplifyTextField(
+        BudgetAmountField(
             b.monthlySen?.let { (it / 100).toString() }.orEmpty(), viewModel::typeMonthly,
             Modifier.padding(top = 12.dp),
             label = stringResource(R.string.budget_monthly),
             placeholder = stringResource(R.string.budget_monthly_hint),
             error = if (s.errors.monthly) stringResource(R.string.budget_invalid_amount) else null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
 
         // Not assigned / all assigned / over — said in words.
@@ -125,7 +131,7 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
                 diff == null -> Text(stringResource(R.string.budget_not_set_hint), style = t.bodySmall, color = c.textSecondary, modifier = Modifier.weight(1f))
                 diff > 0 -> {
                     OneLineText(stringResource(R.string.budget_unassigned, Money.formatShort(diff)), t.amount.copy(fontWeight = t.amountStrong.fontWeight), c.text, Modifier.weight(1f))
-                    ChipButton(stringResource(R.string.budget_add_to_other), viewModel::addToOther)
+                    ChipButton(stringResource(R.string.budget_add_to_other), { focus.clearFocus(); viewModel.addToOther() })
                 }
                 diff == 0L -> Tag(stringResource(R.string.budget_all_assigned, Money.formatShort(b.monthlySen ?: 0L)), style = TagStyle.Positive, large = true)
                 else -> Tag(stringResource(R.string.budget_over_monthly, Money.formatShort(-diff)), style = TagStyle.Warning, large = true)
@@ -139,8 +145,8 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
                 open = s.open == row.category,
                 onToggle = { viewModel.toggle(row.category) },
                 onType = { viewModel.typeLimit(row.category, it) },
-                onMinus = { viewModel.step(row.category, -5_000) },
-                onPlus = { viewModel.step(row.category, 5_000) },
+                onMinus = { focus.clearFocus(); viewModel.step(row.category, -5_000) },
+                onPlus = { focus.clearFocus(); viewModel.step(row.category, 5_000) },
                 error = if (row.category in s.errors.categories) stringResource(R.string.budget_invalid_amount) else null,
             )
             if (i < s.rows.lastIndex) DashedDivider()
@@ -178,7 +184,7 @@ private fun CategoryLimitRow(
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     val turn by animateFloatAsState(if (open) 90f else 0f, SimplifyTheme.motion.standard(), label = "chev")
-    val name = stringResource(row.category.labelRes)
+    val name = com.simplify.app.ui.components.categoryLabel(row.category)
     val flag = when (row.status?.level) {
         null, BudgetLevel.OnTrack -> null
         BudgetLevel.NearLimit -> stringResource(R.string.budget_pct_used, row.status.percent) to TagStyle.Outline
@@ -213,12 +219,11 @@ private fun CategoryLimitRow(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SimplifyTextField(
+                BudgetAmountField(
                     row.limitSen?.let { (it / 100).toString() }.orEmpty(), onType, Modifier.weight(1f),
                     label = stringResource(R.string.budget_limit), emphasis = true,
                     placeholder = stringResource(R.string.budget_limit_hint),
                     error = error,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 val minusCd = stringResource(R.string.budget_minus_cd)
                 val plusCd = stringResource(R.string.budget_plus_cd)
@@ -227,4 +232,28 @@ private fun CategoryLimitRow(
             }
         }
     }
+}
+
+/** Update the text synchronously; Room emissions must not replace an active IME edit. */
+@Composable
+private fun BudgetAmountField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String,
+    placeholder: String,
+    error: String?,
+    emphasis: Boolean = false,
+) {
+    var draft by rememberSaveable { mutableStateOf(value) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(value) {
+        if (!focused) draft = value
+    }
+    SimplifyTextField(
+        draft, { text -> draft = text; onValueChange(text) }, modifier,
+        label = label, placeholder = placeholder, error = error, emphasis = emphasis,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        inputModifier = Modifier.onFocusChanged { focused = it.isFocused },
+    )
 }

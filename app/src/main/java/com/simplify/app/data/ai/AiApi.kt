@@ -13,6 +13,11 @@ import com.simplify.app.BuildConfig
 data class CategorySpendDto(val category: String, val spent: Double, val limit: Double, val limit_set: Boolean = true)
 @Keep
 data class TransactionDto(val date: String, val merchant: String, val amount: Double, val category: String)
+@Keep
+data class CategoryOptionDto(val id: String, val name: String, val enabled: Boolean = true)
+fun currentCategoryOptions(): List<CategoryOptionDto> = runCatching {
+    com.simplify.app.data.repo.Accounts.current.categories.value.map { CategoryOptionDto(it.id, it.title, !it.archived) }
+}.getOrDefault(emptyList())
 
 @Keep
 data class AskRequest(
@@ -24,6 +29,7 @@ data class AskRequest(
     val by_category: List<CategorySpendDto>,
     val recent: List<TransactionDto>,
     val budget_set: Boolean = true,
+    val categories: List<CategoryOptionDto> = currentCategoryOptions(),
 )
 @Keep
 data class TableRowDto(val label: String, val value: Double)
@@ -31,7 +37,7 @@ data class TableRowDto(val label: String, val value: Double)
 data class AskResponse(val answer: String, val highlight: String?, val table: List<TableRowDto>, val based_on: Int)
 
 @Keep
-data class InsightsRequest(val week_start: String, val transactions: List<TransactionDto>)
+data class InsightsRequest(val week_start: String, val transactions: List<TransactionDto>, val categories: List<CategoryOptionDto> = currentCategoryOptions())
 @Keep
 data class InsightNoteDto(val category: String, val text: String)
 @Keep
@@ -43,13 +49,13 @@ data class NeedsReviewDto(val date: String, val merchant: String, val amount: Do
 data class ParseStatementResponse(val transactions: List<TransactionDto>, val needs_review: List<NeedsReviewDto>)
 
 @Keep
-data class ParseStatementRequest(val text: String)
+data class ParseStatementRequest(val text: String, val categories: List<CategoryOptionDto> = currentCategoryOptions())
 
 @Keep
 data class ParseReceiptResponse(val date: String?, val merchant: String?, val amount: Double?, val category: String?)
 
 @Keep
-data class QuickAddRequest(val text: String, val now: String)
+data class QuickAddRequest(val text: String, val now: String, val categories: List<CategoryOptionDto> = currentCategoryOptions())
 @Keep
 data class QuickAddResponse(
     val amount: Double?,

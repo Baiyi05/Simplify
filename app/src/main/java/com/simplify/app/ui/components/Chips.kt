@@ -59,7 +59,7 @@ fun SelectChip(
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (category == null) Alignment.CenterHorizontally else Alignment.Start),
     ) {
         if (category != null) {
-            Icon(painterResource(category.iconRes), null, Modifier.size(20.dp), tint = category.colors.content)
+            Icon(painterResource(categoryVisual(category).iconRes), null, Modifier.size(20.dp), tint = categoryVisual(category).colors.content)
         }
         BasicText(
             label,

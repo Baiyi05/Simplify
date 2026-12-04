@@ -113,7 +113,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) {
                     val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
                         ?: throw IOException("No export destination")
-                    stream.use { it.write(PaymentsCsv.build(payments).toByteArray(Charsets.UTF_8)) }
+                    stream.use { it.write(PaymentsCsv.build(payments, repo::categoryTitle).toByteArray(Charsets.UTF_8)) }
                 }
                 _exported.value = payments.size
             } catch (error: CancellationException) {

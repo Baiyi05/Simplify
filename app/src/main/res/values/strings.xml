@@ -45,6 +45,10 @@
     <!-- Summary -->
     <string name="summary_header_meta">%1$s │ DAY %2$d / %3$d</string>
     <string name="summary_header_meta_empty">%1$s │ 0 PAYMENTS</string>
+    <plurals name="summary_header_payment_count">
+        <item quantity="one">%1$s │ %2$d PAYMENT</item>
+        <item quantity="other">%1$s │ %2$d PAYMENTS</item>
+    </plurals>
     <string name="settings_and_privacy">Settings and privacy</string>
     <string name="summary_month_button">Month</string>
     <string name="summary_spent_in">Spent in %1$s</string>
@@ -301,7 +305,7 @@
     <string name="ask_q_saving">How much can I save this month?</string>
     <string name="ask_waiting_header">SIMPLIFY AI │ %1$s</string>
     <string name="ask_waiting">Reading your %1$d payments…</string>
-    <string name="ask_based_on">BASED ON %1$d PAYMENTS IN %2$s</string>
+    <string name="ask_based_on">BASED ON %1$d RECORDS IN %2$s</string>
     <string name="ask_see_payments">See payments</string>
     <string name="ask_error_lead">Couldn’t reach Simplify AI.</string>
     <string name="ask_error_rest">Your question is kept. Check your connection, then try again.</string>

@@ -15,6 +15,7 @@ import java.util.Locale
 import com.simplify.app.R
 import com.simplify.app.data.autolog.AutoLogRuntime
 import com.simplify.app.data.repo.Accounts
+import com.simplify.app.data.model.paymentCount
 import com.simplify.app.data.session.SessionMode
 import com.simplify.app.data.session.SessionStore
 import com.simplify.app.platform.AppEntryRequests
@@ -77,8 +78,8 @@ object SimplifyWidgets {
         val signedIn = repo != null
         val owner = if (!signedIn) "Sign in to Simplify" else if (session.mode == SessionMode.Demo) "DEMO ACCOUNT" else session.name
         val today = repo?.today()
-        val payments = repo?.payments?.value.orEmpty().filter { it.time.toLocalDate() == today }
-        val monthPayments = repo?.payments?.value.orEmpty().filter { YearMonth.from(it.time) == today?.let(YearMonth::from) }
+        val payments = repo?.expenses?.value.orEmpty().filter { it.time.toLocalDate() == today }
+        val monthPayments = repo?.expenses?.value.orEmpty().filter { YearMonth.from(it.time) == today?.let(YearMonth::from) }
         val spent = monthPayments.sumOf { it.amountSen }
         catalog.forEachIndexed { type, spec ->
             val ids = manager.getAppWidgetIds(ComponentName(context, spec.provider))
@@ -91,7 +92,7 @@ object SimplifyWidgets {
                 1 -> {
                     views.setTextViewText(R.id.widget_owner, owner)
                     views.setTextViewText(R.id.widget_amount, if (signedIn) "RM ${Money.format(payments.sumOf { it.amountSen })}" else "RM —")
-                    views.setTextViewText(R.id.widget_meta, if (signedIn) "${payments.size} ${if (payments.size == 1) "PAYMENT" else "PAYMENTS"} · ON THIS PHONE" else "YOUR LOCAL SPENDING")
+                    views.setTextViewText(R.id.widget_meta, if (signedIn) "${payments.paymentCount()} ${if (payments.paymentCount() == 1) "PAYMENT" else "PAYMENTS"} · ON THIS PHONE" else "YOUR LOCAL SPENDING")
                     views.setOnClickPendingIntent(R.id.widget_add, activity(context, AppEntryRequests.QUICK_ADD))
                     views.setOnClickPendingIntent(R.id.widget_view, activity(context, AppEntryRequests.SPENDING))
                 }
@@ -142,7 +143,7 @@ object SimplifyWidgets {
                     views.setOnClickPendingIntent(R.id.widget_action, activity(context, AppEntryRequests.SPENDING))
                 }
                 5 -> {
-                    val recent = repo?.payments?.value.orEmpty().sortedWith(compareByDescending<com.simplify.app.data.model.Payment> { it.time }.thenByDescending { it.id }).take(3)
+                    val recent = repo?.expenses?.value.orEmpty().sortedWith(compareByDescending<com.simplify.app.data.model.Payment> { it.time }.thenByDescending { it.id }).take(3)
                     views.setTextViewText(R.id.widget_meta, if (recent.isNotEmpty()) "Tap a payment to view or edit" else if (signedIn) "No payments yet · tap to add one" else "Sign in to see recent payments")
                     val rows = listOf(R.id.widget_recent_1, R.id.widget_recent_2, R.id.widget_recent_3)
                     val names = listOf(R.id.widget_name_1, R.id.widget_name_2, R.id.widget_name_3)

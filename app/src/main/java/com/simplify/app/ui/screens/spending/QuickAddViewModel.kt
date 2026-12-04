@@ -11,6 +11,7 @@ import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
 import com.simplify.app.data.model.PaymentSource
+import com.simplify.app.data.model.PaymentKind
 import com.simplify.app.ui.screens.add.QuickAddPrefill
 import com.simplify.app.util.Money
 import com.simplify.app.util.OneShotEvents
@@ -47,6 +48,7 @@ data class QuickAddUiState(
     val guessedFrom: String? = null,
     val note: String = "",
     val category: Category = Category.Food,
+    val kind: PaymentKind = PaymentKind.Expense,
 ) {
     val amountSen: Long? = parseSen(amount)
     val canSave: Boolean = amountSen != null && amountSen > 0 && !reading && !saving
@@ -79,7 +81,7 @@ class QuickAddViewModel(
     init {
         // Opened from "Choose screenshot": start from what the AI read off the receipt.
         QuickAddPrefill.take()?.let { p ->
-            source = PaymentSource.Screenshot
+            source = p.source
             touched += listOf(Field.Merchant, Field.Category, Field.Time) + if (p.amountSen != null) listOf(Field.Amount) else emptyList()
             _state.update { s ->
                 s.copy(
@@ -89,12 +91,14 @@ class QuickAddViewModel(
                     category = p.category ?: s.category,
                     time = p.time ?: s.time,
                     dateChoice = p.time?.let { choiceFor(it) } ?: s.dateChoice,
+                    note = p.note, kind = p.kind,
                 )
             }
         }
     }
 
-    fun onText(text: String) {
+    fun onText(raw: String) {
+        val text = raw.take(4000)
         _state.update {
             it.copy(
                 text = text, reading = text.isNotBlank(), readFailed = false, noAmountFound = false,
@@ -131,7 +135,7 @@ class QuickAddViewModel(
                         note = if (Field.Note in touched) s.note else r.note ?: s.note,
                         category = if (Field.Category in touched) s.category
                         else repo.categoryRuleFor(r.merchant ?: s.merchant)
-                            ?: r.category?.let { name -> Category.entries.firstOrNull { it.name == name } } ?: s.category,
+                            ?: r.category?.let { name -> repo.resolveCategory(name) } ?: s.category,
                     )
                 }
             } catch (e: CancellationException) { throw e }
@@ -145,6 +149,7 @@ class QuickAddViewModel(
     fun onMerchant(v: String) { touched += Field.Merchant; _state.update { it.copy(merchant = v) } }
     fun onNote(v: String) { touched += Field.Note; _state.update { it.copy(note = v) } }
     fun onCategory(c: Category) { touched += Field.Category; _state.update { it.copy(category = c) } }
+    fun onKind(kind: PaymentKind) { _state.update { it.copy(kind = kind) } }
 
     fun onDateChoice(choice: DateChoice) {
         touched += Field.Time
@@ -185,6 +190,7 @@ class QuickAddViewModel(
                         time = s.time,
                         note = s.note.trim(),
                         source = source,
+                        kind = s.kind,
                     )
                 )
                 SpendingToasts.saved(repo, Money.format(sen), s.category, undo)

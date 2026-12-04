@@ -79,6 +79,7 @@ fun TransactionRow(
     meta: String? = null,
     tileSize: TileSize = TileSize.Large,
     showTile: Boolean = true,
+    kind: com.simplify.app.data.model.PaymentKind = com.simplify.app.data.model.PaymentKind.Expense,
 ) {
     val c = SimplifyTheme.colors
     Column(modifier) {
@@ -96,9 +97,10 @@ fun TransactionRow(
             Column(Modifier.weight(1f)) {
                 Text(merchant, style = SimplifyTheme.type.body, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (meta != null) Text(meta, style = SimplifyTheme.type.meta, color = c.textSecondary, modifier = Modifier.padding(top = 2.dp))
-                else Text(stringResource(category.labelRes), style = SimplifyTheme.type.bodySmall, color = c.textSecondary)
+                else Text(com.simplify.app.ui.components.categoryLabel(category), style = SimplifyTheme.type.bodySmall, color = c.textSecondary)
             }
-            Text("−$amount", style = SimplifyTheme.type.amountStrong, color = c.text)
+            Text((when (kind) { com.simplify.app.data.model.PaymentKind.Expense -> "−"; com.simplify.app.data.model.PaymentKind.Income -> "+"; com.simplify.app.data.model.PaymentKind.Transfer -> "↔" }) + amount,
+                style = SimplifyTheme.type.amountStrong, color = c.text)
         }
         if (divider) DashedDivider()
     }
@@ -136,7 +138,7 @@ fun CategorySpendRow(
         ) {
             CategoryTile(category, size = TileSize.Small)
             Column(Modifier.width(112.dp)) {
-                Text(stringResource(category.labelRes), style = t.bodyMedium, color = c.text)
+                Text(com.simplify.app.ui.components.categoryLabel(category), style = t.bodyMedium, color = c.text)
                 if (sub != null) Text(sub, style = t.amountSmall, color = if (warn) c.warning else c.text)
             }
             BudgetBar(status, Modifier.weight(1f), fraction = shareOfSpending)

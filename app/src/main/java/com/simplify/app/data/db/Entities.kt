@@ -25,14 +25,29 @@ data class PaymentEntity(
     val time: LocalDateTime,
     val note: String,
     val source: PaymentSource,
+    @androidx.room.ColumnInfo(defaultValue = "'Expense'") val kind: String = "Expense",
+    val splitGroup: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val needsTypeReview: Boolean = false,
 ) {
-    fun toModel() = Payment(id, merchant, amountSen, category, time, note, source)
+    fun toModel() = Payment(id, merchant, amountSen, category, time, note, source,
+        com.simplify.app.data.model.PaymentKind.valueOf(kind), splitGroup, needsTypeReview)
 
     companion object {
         fun of(p: Payment, keepId: Boolean = true) =
-            PaymentEntity(if (keepId) p.id else 0, p.merchant, p.merchant.lowercase(), p.amountSen, p.category, p.time, p.note, p.source)
+            PaymentEntity(if (keepId) p.id else 0, p.merchant, p.merchant.lowercase(), p.amountSen, p.category, p.time, p.note, p.source, p.kind.name, p.splitGroup, p.needsTypeReview)
     }
 }
+
+@Entity(tableName = "categories", indices = [Index(value = ["nameKey"], unique = true)])
+data class CategoryEntity(@PrimaryKey val id: String, val title: String, val nameKey: String, val icon: String,
+    val archived: Boolean = false)
+
+/** intervalMonths=0 is a reusable template, otherwise an explicitly confirmed monthly bill. */
+@Entity(tableName = "payment_templates")
+data class PaymentTemplateEntity(@PrimaryKey val id: String, val title: String, val merchant: String,
+    val amountSen: Long, val category: Category, val kind: String, val note: String,
+    val intervalMonths: Int, val nextDate: String, val anchorDay: Int, val paused: Boolean = false,
+    val notifiedDate: String? = null)
 
 /** "Always put Shopee in Shopping." */
 @Entity(tableName = "category_rules")
@@ -58,6 +73,8 @@ data class SessionEntity(@PrimaryKey val id: Int = 0, val mode: String, val name
     @androidx.room.ColumnInfo(defaultValue = "0") val captureSince: Long = 0)
 
 class Converters {
+    @TypeConverter fun categoryName(c: Category): String = c.name
+    @TypeConverter fun categoryFromName(value: String): Category = Category(value)
     @TypeConverter fun fromTime(t: LocalDateTime): String = t.format(TIME)
     @TypeConverter fun toTime(s: String): LocalDateTime = LocalDateTime.parse(s, TIME)
 

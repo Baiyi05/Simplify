@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -25,6 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import com.simplify.app.ui.components.PlainIconButton
 import com.simplify.app.ui.components.DashedDivider
 import androidx.compose.ui.Alignment
@@ -48,7 +56,6 @@ import com.simplify.app.ui.components.UserBubble
 import com.simplify.app.ui.components.WarningCallout
 import com.simplify.app.ui.components.aiAnswerText
 import com.simplify.app.ui.components.boldLead
-import com.simplify.app.ui.components.NoteBox
 import com.simplify.app.ui.theme.SimplifyTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -116,9 +123,6 @@ fun AskRoute(
                     onSend = viewModel::sendTyped,
                     sendLabel = stringResource(R.string.ask_send),
                     placeholder = stringResource(R.string.ask_placeholder),
-                    suggestions = if (s.items.any { it is ChatItem.Intro }) suggestions.map { it.first } else emptyList(),
-                    onSuggestion = { label -> viewModel.send(suggestions.first { it.first == label }.second) },
-                    suggestionsLabel = stringResource(R.string.ask_suggestions),
                     enabled = !s.loadingHistory,
                     pending = s.busy,
                     onStop = viewModel::stop,
@@ -138,17 +142,13 @@ fun AskRoute(
             Text("Loading conversation…", style = t.bodySmall, color = c.textSecondary)
         }
         items(s.items, key = { it.key }) { item ->
-            Box(Modifier.fillMaxWidth().padding(top = if (item is ChatItem.Stamp) 14.dp else 10.dp)) {
+            Box(Modifier.fillMaxWidth()
+                .then(if (item is ChatItem.Intro && !s.loadingHistory) Modifier.fillParentMaxHeight(0.95f) else Modifier)
+                .padding(top = if (item is ChatItem.Stamp) 14.dp else 10.dp),
+                contentAlignment = if (item is ChatItem.Intro) Alignment.Center else Alignment.TopStart) {
                 when (item) {
-                    is ChatItem.Intro -> NoteBox(Modifier.fillMaxWidth()) {
-                        Text(
-                            boldLead(
-                                stringResource(R.string.ask_intro_lead),
-                                stringResource(if (s.hasPayments) R.string.ask_intro_rest else R.string.ask_intro_empty_rest),
-                            ),
-                            style = t.body, color = c.text,
-                        )
-                    }
+                    is ChatItem.Intro -> if (!s.loadingHistory) NewChatStarters(s.hasPayments, suggestions,
+                        enabled = !s.busy, onSuggestion = viewModel::send)
                     is ChatItem.Stamp -> Text(
                         item.text, style = t.amountSmall.copy(fontWeight = t.meta.fontWeight), color = c.textSecondary,
                         modifier = Modifier.align(Alignment.Center),
@@ -185,4 +185,31 @@ fun AskRoute(
         }
     }
     if (showHistory) ChatHistorySheet(s, viewModel) { showHistory = false }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NewChatStarters(hasPayments: Boolean, suggestions: List<Pair<String, String>>, enabled: Boolean, onSuggestion: (String) -> Unit) {
+    val c = SimplifyTheme.colors
+    val t = SimplifyTheme.type
+    val description = stringResource(R.string.ask_suggestions)
+    Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().testTag("chat-starters"),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(stringResource(R.string.ask_intro_lead), style = t.sectionTitle, color = c.primary.copy(alpha = 0.65f), textAlign = TextAlign.Center)
+        Text(stringResource(if (hasPayments) R.string.ask_intro_rest else R.string.ask_intro_empty_rest),
+            style = t.bodySmall, color = c.textSecondary.copy(alpha = 0.8f), textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 18.dp))
+        FlowRow(Modifier.fillMaxWidth().semantics { contentDescription = description },
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            suggestions.forEach { (label, question) ->
+                Box(Modifier.defaultMinSize(minHeight = 44.dp)
+                    .border(1.dp, c.primary.copy(alpha = 0.15f))
+                    .clickable(enabled = enabled, role = Role.Button) { onSuggestion(question) }
+                    .padding(horizontal = 10.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Text(label, style = t.bodySmall, color = c.primary.copy(alpha = if (enabled) 0.65f else 0.35f))
+                }
+            }
+        }
+    }
 }

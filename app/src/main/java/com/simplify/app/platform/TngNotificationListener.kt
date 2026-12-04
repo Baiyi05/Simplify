@@ -48,7 +48,7 @@ class TngNotificationListener : NotificationListenerService() {
                 val payment = Payment(0, expense.merchant, expense.amountSen,
                     repo.categoryRuleFor(expense.merchant) ?: Category.Other,
                     Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDateTime(),
-                    if (expense.transfer) "DuitNow transfer" else "", PaymentSource.AutoLog)
+                    if (expense.transfer) "DuitNow transfer" else "", PaymentSource.AutoLog, needsTypeReview = expense.transfer)
                 val saved = repo.captureNotification(fingerprint, payment, sbn.postTime, generation, time) ?: return@launch
                 if (generation != SessionStore.generation || !Accounts.isCurrent(repo)) return@launch
                 AutoLogRuntime.report(this@TngNotificationListener, "Saved a TNG expense")

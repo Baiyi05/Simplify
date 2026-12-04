@@ -57,7 +57,7 @@ class RealAiApiTest {
         assertTrue(request.getHeader("Content-Type")!!.startsWith("application/json"))
         assertNull(request.getHeader("Authorization"))
         val payload = Moshi.Builder().build().adapter(Map::class.java).fromJson(request.body.readUtf8())!!
-        assertEquals(setOf("question", "month", "budget", "budget_set", "spent", "days_left", "by_category", "recent"), payload.keys)
+        assertEquals(setOf("question", "month", "budget", "budget_set", "spent", "days_left", "by_category", "recent", "categories"), payload.keys)
     }
 
     @Test fun insightsUsesWeekStartAndParsesAnEmptyWeek() = runBlocking {
@@ -91,7 +91,7 @@ class RealAiApiTest {
         assertTrue(request.getHeader("Content-Type")!!.startsWith("application/json"))
         val body = request.body.readUtf8()
         val payload = Moshi.Builder().build().adapter(Map::class.java).fromJson(body)!!
-        assertEquals(mapOf("text" to text), payload)
+        assertEquals(mapOf("text" to text, "categories" to emptyList<Any>()), payload)
         assertFalse(body.contains("password"))
         assertFalse(body.contains("%PDF"))
         assertFalse(body.contains("private-wallet"))

@@ -201,6 +201,23 @@ class DataTest {
         assertEquals(payment.note, repo.payments.value.first { it.id == payment.id }.note)
     }
 
+    @Test fun quickAddCapsLongPastesBeforeSendingToAi() {
+        SessionStore.startDemo()
+        var sent: String? = null
+        val api = object : com.simplify.app.data.ai.AiApi by FakeAiApi(0) {
+            override suspend fun quickAdd(request: com.simplify.app.data.ai.QuickAddRequest): com.simplify.app.data.ai.QuickAddResponse {
+                sent = request.text
+                return com.simplify.app.data.ai.QuickAddResponse(null, null, null, null, null, listOf("amount"))
+            }
+        }
+        val vm = QuickAddViewModel(api)
+        vm.onText("x".repeat(5000))
+        assertEquals(4000, vm.state.value.text.length)
+        dispatcher.scheduler.advanceTimeBy(601)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(vm.state.value.text, sent)
+    }
+
     @Test fun aNewSentenceCannotSaveStaleAiFieldsAfterAnError() {
         SessionStore.startDemo()
         var calls = 0

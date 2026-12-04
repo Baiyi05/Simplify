@@ -39,9 +39,9 @@ data class BudgetToast(val id: Long, val category: Category, val limitSen: Long,
 
 object BudgetMath {
     /** Rows in the design's order, with this month's spending. */
-    fun rows(budget: Budget, payments: List<Payment>, month: YearMonth): List<CategoryBudgetRow> {
-        val spent = payments.filter { YearMonth.from(it.time) == month }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountSen } }
-        return listOf(Category.Food, Category.Transport, Category.Shopping, Category.Toll, Category.Bills, Category.Other).map { c ->
+    fun rows(budget: Budget, payments: List<Payment>, month: YearMonth, categories: List<Category> = Category.entries): List<CategoryBudgetRow> {
+        val spent = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { YearMonth.from(it.time) == month }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amountSen } }
+        return (listOf(Category.Food, Category.Transport, Category.Shopping, Category.Toll, Category.Bills, Category.Other) + categories + spent.keys + budget.limits.keys).distinct().map { c ->
             val s = spent[c] ?: 0L
             val l = budget.limit(c)
             CategoryBudgetRow(c, s, l, l?.let { budgetStatus(s, it) })
@@ -69,14 +69,15 @@ class BudgetViewModel(private val repo: AccountRepository = Accounts.current) : 
     private val errors = MutableStateFlow(BudgetInputErrors())
 
     val state: StateFlow<BudgetUiState> =
-        combine(repo.budgets, repo.payments, repo.settings, open, errors) { b, p, s, o, e ->
+        combine(combine(repo.budgets, repo.categories) { b, c -> b to c }, repo.expenses, repo.settings, open, errors) { data, p, s, o, e ->
+            val (b, catalogue) = data
             val budget = b.forMonth(month)
-            BudgetUiState(budget, BudgetMath.rows(budget, p, month), o, s, e)
+            BudgetUiState(budget, BudgetMath.rows(budget, p, month, catalogue.filter { !it.archived }.map { Category(it.id) }), o, s, e)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial())
 
     private fun initial(): BudgetUiState {
         val budget = repo.budgets.value.forMonth(month)
-        return BudgetUiState(budget, BudgetMath.rows(budget, repo.payments.value, month), open.value, repo.settings.value)
+        return BudgetUiState(budget, BudgetMath.rows(budget, repo.expenses.value, month, repo.categories.value.filter { !it.archived }.map { Category(it.id) }), open.value, repo.settings.value)
     }
 
     private val _toast = MutableStateFlow<BudgetToast?>(null)

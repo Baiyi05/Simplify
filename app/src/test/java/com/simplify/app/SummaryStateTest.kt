@@ -101,5 +101,28 @@ class SummaryStateTest {
         val s = SummaryStateFactory.build(DemoSeed.payments(DemoScenario.OnTrack), BudgetBook(), DemoSeed.NOVEMBER, DemoSeed.TODAY) as SummaryUiState.FirstRun
         assertEquals("842.60", s.amount)
         assertEquals(null, s.budget)
+        assertEquals(46, s.paymentCount)
+        assertEquals(46, s.payments.size)
+    }
+
+    @Test fun previousMonthWithoutBudgetUsesSelectedMonthForEveryValue() {
+        val s = SummaryStateFactory.build(DemoSeed.payments(DemoScenario.OnTrack), BudgetBook(), DemoSeed.OCTOBER, DemoSeed.TODAY)
+        assertEquals("OCT 2026", s.headerMonth)
+        assertEquals("October 2026", s.monthTitle)
+        assertEquals("October", s.monthName)
+        assertEquals("720.00", (s as SummaryUiState.FirstRun).amount)
+        assertEquals(38, s.paymentCount)
+        assertTrue(s.payments.all { YearMonth.from(it.time) == DemoSeed.OCTOBER })
+        assertTrue(s.months.any { it.month == DemoSeed.NOVEMBER })
+    }
+
+    @Test fun emptyHistoricalMonthDoesNotReuseCurrentTotalOrCount() {
+        val past = DemoSeed.SEPTEMBER.minusMonths(1)
+        val s = SummaryStateFactory.build(DemoSeed.payments(DemoScenario.OnTrack), BudgetBook(), past, DemoSeed.TODAY) as SummaryUiState.FirstRun
+        assertEquals("August 2026", s.monthTitle)
+        assertEquals("0.00", s.amount)
+        assertEquals(0, s.paymentCount)
+        assertTrue(s.hasOtherPayments)
+        assertTrue(s.months.any { it.month == past })
     }
 }

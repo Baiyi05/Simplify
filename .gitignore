@@ -19,3 +19,7 @@ local.properties
 
 CLAUDE.md
 .claude/
+
+# Local Android release signing identity and passwords
+/signing/
+/keystore.properties

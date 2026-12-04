@@ -8,6 +8,17 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 
 class BudgetReminderPolicyTest {
+    @Test fun customCategoryAndSplitPaymentNamesStayAccurateInSundaySummary() {
+        val sunday = LocalDateTime.of(2026, 12, 6, 20, 30)
+        val category = Category("custom_pets")
+        val a = payment(7000, sunday.minusHours(2)).copy(category = category, splitGroup = "split-one")
+        val b = a.copy(id = 2, amountSen = 3000)
+        val income = a.copy(id = 3, amountSen = 20000, kind = PaymentKind.Income, splitGroup = null)
+        val reminder = BudgetReminderPolicy.due(sunday, listOf(a, b, income), BudgetBook(), AccountSettings(alertAt80 = false)) { "Pet care" }.single()
+        assertTrue(reminder.body.contains("RM 100.00 across 1 payment"))
+        assertTrue(reminder.body.contains("Top category: Pet care"))
+        assertFalse(reminder.body.contains("custom_pets"))
+    }
     private val now = LocalDateTime.of(2026, 12, 4, 12, 0)
     private fun payment(sen: Long, time: LocalDateTime = now) = Payment(1, "Cafe", sen, Category.Food, time, "", PaymentSource.Manual)
     private fun budget(sen: Long?) = BudgetBook(mapOf(YearMonth.from(now) to Budget(sen, emptyMap())))

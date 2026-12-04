@@ -45,6 +45,43 @@ function provider(result, inspect = () => {}) {
   return () => calls;
 }
 
+test("quick-add uses account categories and preserves their stable ids", async () => {
+  const output = { amount: 12.5, merchant: "Pet shop", when: "2026-12-04T12:00:00+08:00", category: "custom_pets", note: "pet food", missing: [] };
+  provider(output, body => {
+    const payload = JSON.parse(body.messages.at(-1).content);
+    assert.equal(payload.categories[0].name, "Pet care");
+  });
+  const response = await quickAdd(jsonRequest({ text: "pet food 12.50", now: output.when,
+    categories: [{ id: "custom_pets", name: "Pet care", enabled: true }] }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).category, "custom_pets");
+});
+
+test("AI cannot assign an archived or invented category", async () => {
+  provider({ amount: 12.5, merchant: "Pet shop", when: "2026-12-04T12:00:00+08:00", category: "custom_pets", note: "food", missing: [] });
+  assert.equal((await quickAdd(jsonRequest({ text: "food 12.50", now: "2026-12-04T12:00:00+08:00",
+    categories: [{ id: "custom_pets", name: "Pet care", enabled: false }] }))).status, 502);
+});
+
+test("receipt uploads accept a bounded category catalogue", async () => {
+  provider({ result: { ...transaction, category: "custom_pets" } }, body => {
+    assert.match(JSON.stringify(body.messages), /Pet care/);
+  });
+  const form = new FormData();
+  form.set("image", new File([png], "receipt.png", { type: "image/png" }));
+  form.set("categories", JSON.stringify([{ id: "custom_pets", name: "Pet care" }]));
+  const response = await parseReceipt(new Request("http://localhost/", { method: "POST", body: form }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).category, "custom_pets");
+});
+
+test("custom categories can be analysed, while duplicate ids are rejected", async () => {
+  provider({ answer: "Pet care RM 6.50.", highlight: "RM 6.50", table: [], based_on: 1 });
+  const categories = [{ id: "custom_pets", name: "Pet care", enabled: false }];
+  assert.equal((await ask(jsonRequest({ ...budget, categories, by_category: [], recent: [{ ...transaction, category: "custom_pets" }] }))).status, 200);
+  assert.equal((await ask(jsonRequest({ ...budget, categories: [...categories, ...categories] }))).status, 400);
+});
+
 test("ask uses native structured output and counts actual supplied records", async () => {
   const calls = provider({ answer: "RM 357.40 remains.", highlight: "RM 357.40", table: [], based_on: 99 }, body => {
     assert.equal(body.model, process.env.OPENROUTER_MODEL);

@@ -7,6 +7,8 @@ import com.simplify.app.data.repo.AccountRepository
 import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.model.Category
 import com.simplify.app.data.model.Payment
+import com.simplify.app.data.model.PaymentKind
+import com.simplify.app.util.Money
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +23,9 @@ enum class RuleChoice { Undecided, Always, JustOnce }
 
 data class PaymentDetailUiState(
     val original: Payment,
+    val amount: String = Money.format(original.amountSen),
+    val merchant: String = original.merchant,
+    val kind: PaymentKind = original.kind,
     val category: Category = original.category,
     val time: LocalDateTime = original.time,
     val dateChoice: DateChoice = DateChoice.Picked,
@@ -34,6 +39,9 @@ data class PaymentDetailUiState(
     val saving: Boolean = false,
     val saveFailed: Boolean = false,
 ) {
+    val canSave: Boolean get() = parseSen(amount) != null && merchant.isNotBlank() && merchant.trim().length <= 240 && !saving
+    fun payment() = original.copy(amountSen = parseSen(amount) ?: original.amountSen, merchant = merchant.trim(),
+        kind = kind, category = category, time = time, note = note.trim(), needsTypeReview = false)
     val askRule: Boolean = category != original.category && rule == RuleChoice.Undecided
     val ruleSaved: Boolean = category != original.category && rule == RuleChoice.Always
 }
@@ -57,6 +65,9 @@ class PaymentDetailViewModel @JvmOverloads constructor(
     private var finished = false
 
     fun toggleDate() = _state.update { it?.copy(dateOpen = !it.dateOpen) }
+    fun onAmount(v: String) = _state.update { it?.copy(amount = v) }
+    fun onMerchant(v: String) = _state.update { it?.copy(merchant = v.take(240)) }
+    fun onKind(v: PaymentKind) = _state.update { it?.copy(kind = v) }
     fun onNote(v: String) = _state.update { it?.copy(note = v) }
     fun onMoveEarlier(v: Boolean) = _state.update { it?.copy(moveEarlier = v) }
     fun onRule(choice: RuleChoice) = _state.update { it?.copy(rule = choice) }
@@ -86,15 +97,23 @@ class PaymentDetailViewModel @JvmOverloads constructor(
     fun save() {
         if (finished) return
         val s = _state.value ?: return
+        if (!s.canSave) return
         finished = true
         perform {
             val undo = repo.updateConfirmed(
-                s.original.copy(category = s.category, time = s.time, note = s.note.trim()),
+                s.payment(),
                 rememberRule = s.rule == RuleChoice.Always && s.category != s.original.category,
                 moveEarlier = s.moveEarlier,
             )
-            SpendingToasts.edited(repo, s.original.merchant, undo)
+            SpendingToasts.edited(repo, s.merchant.trim(), undo)
         }
+    }
+
+    fun split(parts: List<Pair<Category, Long>>) {
+        if (finished) return
+        val s = _state.value ?: return
+        finished = true
+        perform { val undo = repo.splitConfirmed(s.original, parts); SpendingToasts.edited(repo, s.original.merchant, undo) }
     }
 
     fun delete() {

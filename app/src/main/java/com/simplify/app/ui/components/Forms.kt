@@ -4,6 +4,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -136,6 +141,7 @@ fun PickerField(
             .background(c.surface)
             .border(SimplifyTheme.sizes.hairline, if (emphasis) c.borderStrong else c.inputBorder)
             .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -188,10 +194,22 @@ fun DateTimePickerDialogs(
     }
 }
 
-/**
- * Centered confirm card on a dark scrim ("Delete Shopee, RM 42.00?").
- * Ink hairline frame, slab title, then the two buttons on the right.
- */
+/** Calendar-only selection for filters and bill dates; no unnecessary time step. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateOnlyPicker(initial: java.time.LocalDate, onPicked: (java.time.LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
+    DatePickerDialog(onDismissRequest = onDismiss,
+        confirmButton = { TextLinkButton("OK", {
+            onPicked(state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() } ?: initial)
+        }, color = SimplifyTheme.colors.heading) },
+        dismissButton = { TextLinkButton("Cancel", onDismiss, color = SimplifyTheme.colors.heading) }) {
+        DatePicker(state)
+    }
+}
+
+/** Centered confirmation card with wrapping actions and scrollable content. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -208,11 +226,12 @@ fun ConfirmDialog(
                 .fillMaxWidth()
                 .background(SimplifyTheme.colors.surface)
                 .border(SimplifyTheme.sizes.hairline, SimplifyTheme.colors.borderStrong)
+                .verticalScroll(rememberScrollState())
                 .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 18.dp),
         ) {
             Text(title, style = SimplifyTheme.type.dialogTitle.copy(fontSize = SimplifyTheme.type.stat.fontSize), color = SimplifyTheme.colors.heading)
             Text(body, style = SimplifyTheme.type.bodyMedium, color = SimplifyTheme.colors.text, modifier = Modifier.padding(top = 8.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            FlowRow(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChipButton(dismissLabel, onDismiss)
                 HardShadowButton(confirmLabel, onConfirm, kind = if (destructive) ButtonKind.DestructiveFilled else ButtonKind.Primary)
             }

@@ -151,7 +151,7 @@ fun ImportReviewRoute(onImported: () -> Unit, onCancel: () -> Unit, viewModel: I
         visible.forEach { row ->
             TransactionRow(
                 row.merchant, row.category!!, Money.format(row.amountSen),
-                meta = stringResource(R.string.review_row_meta, day(row.date), row.category.name.uppercase(Locale.ENGLISH)), // "19 NOV │ FOOD" as in the design
+                meta = stringResource(R.string.review_row_meta, day(row.date), com.simplify.app.ui.components.categoryLabel(row.category).uppercase(Locale.ENGLISH)), // "19 NOV │ FOOD" as in the design
                 tileSize = TileSize.Feature,
             )
         }

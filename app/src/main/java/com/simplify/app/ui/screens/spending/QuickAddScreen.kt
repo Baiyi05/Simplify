@@ -83,7 +83,8 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
             placeholder = stringResource(R.string.quick_say_hint),
             emphasis = true,
             singleLine = false,
-            minLines = 2,
+            minLines = 1,
+            maxLines = 5,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
         )
         if (s.reading) {
@@ -105,6 +106,7 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
         }
 
         SectionHeader(stringResource(R.string.quick_details), Modifier.padding(top = 16.dp))
+        PaymentKindChips(s.kind, viewModel::onKind)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SimplifyTextField(
                 s.amount, viewModel::onAmount, Modifier.weight(1f),
@@ -129,7 +131,8 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
             modifier = Modifier.padding(top = 12.dp),
         )
 
-        SimplifyTextField(s.note, viewModel::onNote, Modifier.padding(top = 12.dp), label = stringResource(R.string.quick_note))
+        SimplifyTextField(s.note, viewModel::onNote, Modifier.padding(top = 12.dp), label = stringResource(R.string.quick_note),
+            singleLine = false, maxLines = 4)
 
         SectionHeader(stringResource(R.string.quick_category), Modifier.padding(top = 16.dp))
         CategoryChips(s.category, viewModel::onCategory)

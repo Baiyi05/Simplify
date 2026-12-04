@@ -7,12 +7,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextRange
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.espresso.Espresso
 import com.simplify.app.data.ai.*
 import com.simplify.app.data.db.AccountDatabase
 import com.simplify.app.data.repo.Accounts
@@ -56,9 +56,48 @@ class AppFlowAuditTest {
     private fun click(text: String) = compose.onAllNodes(hasText(text, ignoreCase = true) and hasClickAction()).onFirst().performClick()
     private fun tab(text: String) = compose.onNode(hasText(text) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
     private fun hideKeyboard() {
-        Espresso.closeSoftKeyboard()
-        compose.runOnUiThread { WindowCompat.getInsetsController(compose.activity.window, compose.activity.window.decorView).hide(WindowInsetsCompat.Type.ime()) }
+        compose.runOnUiThread {
+            // Bottom sheets have their own window. Do not ask Espresso to match a
+            // focused Activity root while the IME or a dialog owns window focus.
+            val roots = if (android.os.Build.VERSION.SDK_INT >= 29)
+                android.view.inspector.WindowInspector.getGlobalWindowViews()
+            else listOf(compose.activity.window.decorView)
+            roots.forEach { root ->
+                root.findFocus()?.clearFocus()
+                androidx.core.view.ViewCompat.getWindowInsetsController(root)?.hide(WindowInsetsCompat.Type.ime())
+            }
+        }
         compose.waitForIdle()
+    }
+
+    @Test fun customCategoryAndFullEditingKeepTransfersOutOfSummary() {
+        start(); tab("Spending"); click("Add")
+        compose.onNodeWithContentDescription("Amount (RM)").performTextInput("18.50")
+        compose.onNodeWithContentDescription("Merchant").performTextInput("Native Pet Shop")
+        hideKeyboard()
+        compose.onNodeWithText("+ Category", ignoreCase = true).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Category name").performTextInput("Native Pets")
+        hideKeyboard()
+        compose.onNodeWithText("Save category", ignoreCase = true).performScrollTo().performClick()
+        waitFor(hasText("Native Pets", ignoreCase = true))
+        click("Save RM 18.50")
+        waitFor(hasText("Spending") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+        waitFor(hasText("Native Pet Shop"))
+        val repo = Accounts.current
+        val saved = repo.payments.value.single { it.merchant == "Native Pet Shop" }
+        assertEquals("Native Pets", repo.categoryTitle(saved.category))
+        click("Native Pet Shop")
+        compose.onNodeWithContentDescription("Amount (RM)").performTextReplacement("24.50")
+        compose.onNodeWithContentDescription("Merchant").performTextReplacement("Native Own Transfer")
+        hideKeyboard()
+        compose.onNodeWithText("Transfer", ignoreCase = true).performScrollTo().performClick()
+        click("Save changes")
+        waitFor(hasText("Spending") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+        waitFor(hasText("Native Own Transfer"))
+        assertEquals(2450L, repo.payments.value.single { it.id == saved.id }.amountSen)
+        assertEquals(com.simplify.app.data.model.PaymentKind.Transfer, repo.payments.value.single { it.id == saved.id }.kind)
+        tab("Summary")
+        compose.onNodeWithContentDescription("RM 842.60 spent").assertIsDisplayed()
     }
 
     @Test fun manualAddEditDeleteActuallyUpdatesTheLedger() {
@@ -66,11 +105,13 @@ class AppFlowAuditTest {
         compose.onNodeWithContentDescription("Amount (RM)").performTextInput("12.34")
         compose.onNodeWithContentDescription("Merchant").performTextInput("Audit Cafe")
         hideKeyboard(); click("Save RM 12.34")
+        waitFor(hasText("Spending") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
         waitFor(hasText("Audit Cafe"))
         assertEquals(1234L, Accounts.current.payments.value.single { it.merchant == "Audit Cafe" }.amountSen)
         click("Audit Cafe")
         compose.onNodeWithContentDescription("Note").performScrollTo().performTextInput("Edited on emulator")
         hideKeyboard(); click("Save changes")
+        waitFor(hasText("Spending") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
         waitFor(hasText("Audit Cafe"))
         compose.waitUntil(5_000) { Accounts.current.payments.value.any { it.note == "Edited on emulator" } }
         click("Audit Cafe")
@@ -119,6 +160,24 @@ class AppFlowAuditTest {
         com.simplify.app.widget.SimplifyWidgets.catalog.forEach { spec ->
             compose.onNode(hasText("Add ${spec.label}", ignoreCase = true)).performScrollTo().assertHasClickAction()
         }
+    }
+
+    @Test fun budgetDigitsStayInOrderAndCursorCanEditTheMiddle() {
+        start(); tab("Budget")
+        val field = compose.onNodeWithContentDescription("Monthly budget (RM)")
+        field.performClick().performTextClearance()
+        for ((index, digit) in "1200".withIndex()) {
+            field.performTextInput(digit.toString())
+            field.assertTextEquals("1200".take(index + 1))
+            field.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(index + 1)))
+        }
+        compose.waitUntil(5_000) { Accounts.current.budgets.value.forMonth(Accounts.current.currentMonth()).monthlySen == 120000L }
+        field.assertTextEquals("1200")
+        field.performTextInputSelection(TextRange(1))
+        field.performTextInput("5")
+        field.assertTextEquals("15200")
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(2)))
+        hideKeyboard()
     }
 
     @Test fun importReviewSelectionAndConfirmationWritesOnlyChosenPayments() {

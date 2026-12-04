@@ -1,6 +1,7 @@
 package com.simplify.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -56,8 +58,10 @@ fun SimplifyTextField(
     emphasis: Boolean = false,
     singleLine: Boolean = true,
     minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else 5,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    inputModifier: Modifier = Modifier,
     /** Shown right of the label, e.g. a red REQUIRED tag. */
     labelTag: (@Composable () -> Unit)? = null,
 ) {
@@ -99,6 +103,8 @@ fun SimplifyTextField(
             onValueChange = onValueChange,
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (!singleLine && !SimplifyTheme.motion.reduced) Modifier.animateContentSize() else Modifier)
+                .then(inputModifier)
                 .semantics {
                     if (label != null) contentDescription = label
                     if (error != null) error(error)
@@ -106,6 +112,7 @@ fun SimplifyTextField(
             textStyle = textStyle,
             singleLine = singleLine,
             minLines = minLines,
+            maxLines = maxLines,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
             visualTransformation = visualTransformation,
@@ -118,11 +125,11 @@ fun SimplifyTextField(
                         .heightIn(min = sz.touchTarget)
                         .background(c.surface)
                         .border(borderWidth, borderColor)
-                        .padding(horizontal = SimplifyTheme.spacing.xl, vertical = if (singleLine) 0.dp else SimplifyTheme.spacing.lg),
-                    contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
+                        .padding(horizontal = SimplifyTheme.spacing.xl, vertical = if (singleLine) 0.dp else 8.dp),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     if (value.isEmpty() && placeholder != null) {
-                        Text(placeholder, style = textStyle, color = c.textSecondary)
+                        Text(placeholder, style = textStyle, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     inner()
                 }

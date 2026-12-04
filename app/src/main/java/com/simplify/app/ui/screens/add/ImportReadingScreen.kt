@@ -2,6 +2,9 @@ package com.simplify.app.ui.screens.add
 
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,12 +107,13 @@ fun ImportReadingRoute(onReview: () -> Unit, onFailed: () -> Unit, onCancel: () 
  * It lives only in this sheet's memory (not saved across rotation) and goes straight to [onUnlock].
  */
 @Composable
-private fun UnlockSheet(lock: LockState, onUnlock: (String) -> Unit, onEdited: () -> Unit, onDismiss: () -> Unit) {
+internal fun UnlockSheet(lock: LockState, onUnlock: (String) -> Unit, onEdited: () -> Unit, onDismiss: () -> Unit) {
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     var password by remember { mutableStateOf("") }
     val canUnlock = password.isNotBlank() && !lock.checking
     ReceiptSheet(onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Text(stringResource(R.string.lock_title), style = t.dialogTitle, color = c.heading)
         Text(stringResource(R.string.lock_body), style = t.body, color = c.text, modifier = Modifier.padding(top = 8.dp))
         SimplifyTextField(
@@ -130,5 +134,6 @@ private fun UnlockSheet(lock: LockState, onUnlock: (String) -> Unit, onEdited: (
             enabled = canUnlock,
         )
         Text(stringResource(R.string.lock_note), style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 10.dp))
+        }
     }
 }

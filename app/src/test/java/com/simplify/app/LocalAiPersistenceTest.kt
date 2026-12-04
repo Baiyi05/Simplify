@@ -48,7 +48,7 @@ class LocalAiPersistenceTest {
 
     private fun open() {
         Accounts.initForTests { name -> Room.databaseBuilder(context, AccountDatabase::class.java, folder.root.resolve(name).path)
-            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5).build() }
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5, AccountDatabase.MIGRATION_5_6).build() }
         SessionStore.start(storage)
     }
     private fun <T : ViewModel> keep(vm: T): T = vm.also {
@@ -309,10 +309,15 @@ class LocalAiPersistenceTest {
                 repeat(205) { old.execSQL("INSERT INTO ai_chat_turns VALUES (?, ?, '12:00', 'DECEMBER', 0, 'failed', NULL)", arrayOf("old-$it", "Old question $it")) }
                 old.setTransactionSuccessful()
             } finally { old.endTransaction() }
+            old.execSQL("ALTER TABLE payments DROP COLUMN kind")
+            old.execSQL("ALTER TABLE payments DROP COLUMN splitGroup")
+            old.execSQL("ALTER TABLE payments DROP COLUMN needsTypeReview")
+            old.execSQL("DROP TABLE categories")
+            old.execSQL("DROP TABLE payment_templates")
             old.version = 4
         }
         val migrated = Room.databaseBuilder(context, AccountDatabase::class.java, path.path)
-            .addMigrations(AccountDatabase.MIGRATION_4_5).build()
+            .addMigrations(AccountDatabase.MIGRATION_4_5, AccountDatabase.MIGRATION_5_6).build()
         try {
             val legacy = migrated.dao().conversations().single()
             assertEquals("Previous chats", legacy.title)
@@ -337,7 +342,7 @@ class LocalAiPersistenceTest {
             db.version = 1
         }
         val db = Room.databaseBuilder(context, AccountDatabase::class.java, path.path)
-            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5).build()
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5, AccountDatabase.MIGRATION_5_6).build()
         try {
             assertEquals(1250L, db.dao().payments().single().amountSen)
             db.dao().insertChatTurn(AiChatTurnEntity("new", "Still works", "12:00", "DECEMBER", 1, "pending"))

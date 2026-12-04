@@ -18,8 +18,8 @@ object AiRequestBuilder {
 
     fun ask(question: String, payments: List<Payment>, today: LocalDate, budgetSen: Long?, limitFor: (Category) -> Long?): AskRequest {
         val month = YearMonth.from(today)
-        val inMonth = payments.filter { YearMonth.from(it.time) == month }.sortedByDescending { it.time }
-        val byCat = Category.entries.mapNotNull { c ->
+        val inMonth = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { YearMonth.from(it.time) == month }.sortedByDescending { it.time }
+        val byCat = (Category.entries + currentCategoryOptions().map { Category(it.id) } + inMonth.map { it.category }).distinct().mapNotNull { c ->
             val spent = inMonth.filter { it.category == c }.sumOf { it.amountSen }
             val limit = limitFor(c)
             if (spent == 0L && limit == null) null else CategorySpendDto(c.name, rm(spent), rm(limit ?: 0L), limit_set = limit != null)
@@ -40,6 +40,7 @@ object AiRequestBuilder {
         InsightsRequest(
             week_start = weekStart.toString(),
             transactions = payments
+                .filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }
                 .filter { val d = it.time.toLocalDate(); !d.isBefore(weekStart) && d.isBefore(weekStart.plusDays(7)) }
                 .sortedBy { it.time }
                 .map(::dto),
@@ -54,12 +55,12 @@ object AiRequestBuilder {
     }
 
     fun askWeek(question: String, payments: List<Payment>, start: LocalDate): AskRequest {
-        val inWeek = payments.filter { val day = it.time.toLocalDate(); !day.isBefore(start) && day.isBefore(start.plusDays(7)) }.sortedByDescending { it.time }
+        val inWeek = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { val day = it.time.toLocalDate(); !day.isBefore(start) && day.isBefore(start.plusDays(7)) }.sortedByDescending { it.time }
         return AskRequest(
             question = "$question\nThe supplied spending totals and recent records cover only this seven-day period, not a full month. No weekly budget is configured.",
             month = YearMonth.from(start).toString(), budget = 0.0,
             spent = rm(inWeek.sumOf { it.amountSen }), days_left = 0,
-            by_category = Category.entries.mapNotNull { c ->
+            by_category = (Category.entries + inWeek.map { it.category }).distinct().mapNotNull { c ->
                 val spent = inWeek.filter { it.category == c }.sumOf { it.amountSen }
                 if (spent == 0L) null else CategorySpendDto(c.name, rm(spent), 0.0, limit_set = false)
             },

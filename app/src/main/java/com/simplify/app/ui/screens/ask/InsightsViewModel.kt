@@ -55,9 +55,9 @@ object WeekMath {
     fun lastWeekStart(today: LocalDate): LocalDate = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(1)
 
     fun numbers(payments: List<Payment>, start: LocalDate): WeekNumbers {
-        fun total(from: LocalDate) = payments.filter { val d = it.time.toLocalDate(); !d.isBefore(from) && d.isBefore(from.plusDays(7)) }.sumOf { it.amountSen }
+        fun total(from: LocalDate) = payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { val d = it.time.toLocalDate(); !d.isBefore(from) && d.isBefore(from.plusDays(7)) }.sumOf { it.amountSen }
         val days = (0L..6L).map { start.plusDays(it) }
-        val perDay = days.map { d -> payments.filter { it.time.toLocalDate() == d }.sumOf { it.amountSen } }
+        val perDay = days.map { d -> payments.filter { it.kind == com.simplify.app.data.model.PaymentKind.Expense }.filter { it.time.toLocalDate() == d }.sumOf { it.amountSen } }
         val max = perDay.max().coerceAtLeast(1)
         val topIndex = perDay.indexOf(perDay.max())
         val now = total(start)
@@ -88,20 +88,20 @@ class InsightsViewModel(
 ) : ViewModel() {
     private val start = WeekMath.lastWeekStart(repo.today())
     fun question(text: String) = AiRequestBuilder.weekQuestion(text, start)
-    private val _state = MutableStateFlow(InsightsUiState(WeekMath.numbers(repo.payments.value, start)))
+    private val _state = MutableStateFlow(InsightsUiState(WeekMath.numbers(repo.expenses.value, start)))
     val state: StateFlow<InsightsUiState> = _state.asStateFlow()
     private var loadJob: Job? = null
 
     init {
         viewModelScope.launch {
-            repo.payments.map { AiRequestBuilder.insights(start, it) }.distinctUntilChanged().collect { load(it) }
+            kotlinx.coroutines.flow.combine(repo.expenses, repo.categories) { payments, _ -> AiRequestBuilder.insights(start, payments) }.distinctUntilChanged().collect { load(it) }
         }
         // The numbers and bars follow every change to the payments.
-        viewModelScope.launch { repo.payments.collect { p -> _state.update { it.copy(week = WeekMath.numbers(p, start)) } } }
+        viewModelScope.launch { repo.expenses.collect { p -> _state.update { it.copy(week = WeekMath.numbers(p, start)) } } }
     }
 
     fun retry() {
-        load(AiRequestBuilder.insights(start, repo.payments.value))
+        load(AiRequestBuilder.insights(start, repo.expenses.value))
     }
 
     private fun load(request: InsightsRequest) {
@@ -118,7 +118,7 @@ class InsightsViewModel(
                 ensureActive()
                 if (repo.aiEpoch != epoch) return@launch
                 _state.update { s ->
-                    s.copy(notes = r.notes.map { n -> Note(Category.entries.firstOrNull { it.name == n.category } ?: Category.Other, n.text) })
+                    s.copy(notes = r.notes.map { n -> Note(repo.resolveCategory(n.category) ?: Category.Other, n.text) })
                 }
             } catch (e: AiException) {
                 _state.update { it.copy(failed = true) }
