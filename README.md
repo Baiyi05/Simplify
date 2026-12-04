@@ -103,9 +103,9 @@ AI 推理仍通过 Next.js / OpenRouter 联网执行，本机保存的是业务�
 
 登录真实 Google 账户后进入 Settings → Check setup：
 
-1. 允许 Simplify 的通知读取权限；返回后打开 Automatically save TNG expenses。
+1. 点击 Allow access，允许 Simplify 的通知读取权限；返回后打开 Auto-save expenses。
 2. Android 13 及以上允许发送通知，才会显示保存后的 View / edit 与 Undo；拒绝提醒权限不会阻止已授权的自动保存。
-3. 确保 TNG 自己的通知已开启；手机若限制后台运行，可在页面提供的电池设置入口手动调整。
+3. 展开 More options 可管理付款提醒、测试提醒、TNG 通知和电池设置；确保 TNG 通知与 Simplify 后台运行已开启。
 4. 选择添加 Quick add（2×1）、Today（4×2）或 TNG listener（4×1）。不支持直接固定的桌面可长按桌面 → Widgets → Simplify。
 
 监听器只处理包名 `my.com.tngdigital.ewallet` 的非汇总、非持续通知，其他 App（包括 Simplify 自己的提醒）立即忽略。
@@ -127,3 +127,32 @@ Resume 只恢复当前账户已授权的自动保存；Reconnect 调用 Android 
 重新连接仅检查当前仍可见、15 分钟内、且在本次用户登录及开启自动保存之后的通知；不能恢复已被划掉的历史。
 测试通知只验证 Simplify 自己的提醒权限，不冒充 TNG、不新增交易。真实捕获需等待一次正常 TNG 付款通知验收。
 Android、厂商省电限制或 TNG 未发出通知都可能导致无法捕获，遗漏记录可用账单导入补充。
+
+## 本地运行与手机测试
+
+用 Android Studio 打开项目根目录，等待 Gradle Sync。Gradle JDK 选择 Android Studio 自带的 JBR 21。
+
+- 电脑：在 Device Manager 创建 Android 模拟器（API 26 以上），选择该设备，点击 Run ▶。
+- USB 手机：开启开发者选项和 USB 调试，用数据线连接电脑，在手机允许调试；在 Android Studio 设备列表选手机，点击 Run ▶。
+- Wi-Fi 手机（Android 11 以上）：电脑与手机连接同一 Wi-Fi；手机开启开发者选项 → 无线调试；Android Studio 选择 Pair Devices Using Wi-Fi，用二维码或配对码配对，再选择手机点击 Run ▶。
+
+Run 会自动构建、安装并启动调试版，无需手动导出或传送 APK。后续修改后再次 Run；兼容的修改也可用 Apply Changes。
+如果手机已有不同签名的版本，直接更新可能失败；不要为排障直接卸载，先导出需要保留的本机账本。
+
+PowerShell 命令行构建与检查：
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+# 手机或模拟器连接后，直接安装调试版
+.\gradlew.bat :app:installDebug
+```
+
+TNG 页面验收：使用真实 Google 账户进入 Settings → Check setup；确认默认只显示两步设置与状态。
+授权后返回页面，开启 Auto-save expenses，等待 Ready for your next payment。
+展开 More options，检查提醒、测试提醒、排障入口与桌面组件；折叠后这些控件应隐藏。
+在窄屏、系统大字体下检查文字换行、按钮和滚动，底部 Done 应始终可操作。
+Test reminder 仅测试 Simplify 提醒，不新增支出。完整自动记账需在装有 TNG 的真机上等待一次正常付款通知，检查账本与查看/撤销操作。
+Demo 账户使用独立的演示设置流程，不用于验收真实监听。
+
+官方步骤：[真机 USB / Wi-Fi 调试](https://developer.android.com/studio/run/device)、[模拟器运行](https://developer.android.com/studio/run/emulator)。
