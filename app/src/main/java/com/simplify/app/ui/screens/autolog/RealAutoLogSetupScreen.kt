@@ -30,7 +30,18 @@ fun RealAutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val session by SessionStore.session.collectAsStateWithLifecycle()
     var failed by remember { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { AutoLogRuntime.refresh(context) }
+    var pendingTest by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        AutoLogRuntime.refresh(context)
+        if (pendingTest && granted) CaptureNotifications.test(context)
+        if (!granted) Toast.makeText(context, "Notifications are blocked. Enable them in Android app settings.", Toast.LENGTH_LONG).show()
+        pendingTest = false
+    }
+    fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+    }
     LaunchedEffect(Unit) { AutoLogRuntime.init(context); AutoLogRuntime.refresh(context) }
     fun open(intent: Intent) {
         try { context.startActivity(intent) }
@@ -54,23 +65,26 @@ fun RealAutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit) {
         }
         StatusRow(com.simplify.app.R.drawable.ic_bell, "Notification access", if (status.access) "ALLOWED" else "NEEDED", "Android must allow Simplify to read TNG notifications.",
             action = { SecondaryButton("Open settings", { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) })
-        ToggleRow("Automatically save TNG expenses", status.enabled, { if (status.access) enable(it) else open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+        if (session.userId != null) ToggleRow("Automatically save TNG expenses", status.enabled, { if (status.access) enable(it) else open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             supporting = "Enabled for this account only. Pausing stops new entries.", divider = true)
         StatusRow(com.simplify.app.R.drawable.ic_bell, "Listener connection", if (status.listening) "LISTENING" else "NOT READY", status.message,
-            action = { SecondaryButton("Reconnect", { AutoLogRuntime.reconnect(context) }) })
+            action = { SecondaryButton("Reconnect", { AutoLogRuntime.reconnect(context) }, enabled = status.access && status.enabled) })
         if (!status.access || !status.enabled) Text("Allow access, return here, then turn on automatic saving. Reconnect requests a connection from Android; this screen updates when Android actually connects.", style = t.bodySmall, color = c.textSecondary)
         StatusRow(com.simplify.app.R.drawable.ic_bell, "Saved-payment notifications", if (status.canNotify) "ON" else "OFF", "Allow reminders to see View / edit and Undo after a payment is saved.",
             action = { SecondaryButton("Allow", {
-                if (Build.VERSION.SDK_INT >= 33 && !CaptureNotifications.allowed(context)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                allowNotifications()
             }) })
-        SecondaryButton("Test Simplify notification", { CaptureNotifications.test(context) }, Modifier.padding(top = 8.dp))
+        SecondaryButton("Test Simplify notification", {
+            if (CaptureNotifications.allowed(context)) CaptureNotifications.test(context)
+            else { pendingTest = true; allowNotifications() }
+        }, Modifier.padding(top = 8.dp))
         Text("The test only checks Simplify reminders; it does not add a bill. A real TNG payment is needed to test the listener.", style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
         SecondaryButton("TNG notification settings", { open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, TngNotificationParser.PACKAGE)) }, Modifier.padding(top = 12.dp))
         SecondaryButton("Background / battery settings", { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }, Modifier.padding(top = 8.dp))
         Text("If your phone restricts background apps, allow Simplify to run in the background. Reconnect can inspect recent notifications still visible; dismissed notifications need a statement import.", style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
         SectionHeader("Home screen shortcuts", Modifier.padding(top = 18.dp))
-        listOf("Quick add · 2 × 1", "Today's spending · 4 × 2", "TNG listener · 4 × 1").forEachIndexed { index, name ->
+        SimplifyWidgets.catalog.forEachIndexed { index, widget ->
+            val name = widget.label
             SecondaryButton("Add $name", {
                 if (!SimplifyWidgets.pin(context, index)) Toast.makeText(context, "Long-press your home screen → Widgets → Simplify", Toast.LENGTH_LONG).show()
             }, Modifier.fillMaxWidth().padding(top = 8.dp))

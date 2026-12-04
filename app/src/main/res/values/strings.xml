@@ -293,10 +293,10 @@
     <string name="ask_placeholder">Ask about your spending</string>
     <string name="ask_send">Send</string>
     <string name="ask_suggestions">Suggested questions</string>
-    <string name="ask_chip_october">vs October</string>
+    <string name="ask_chip_october">This month</string>
     <string name="ask_chip_toll">Toll this month</string>
     <string name="ask_chip_saving">Saving goal</string>
-    <string name="ask_q_october">How does this month compare with October?</string>
+    <string name="ask_q_october">Where has my money gone this month?</string>
     <string name="ask_q_toll">How much did I spend on toll this month?</string>
     <string name="ask_q_saving">How much can I save this month?</string>
     <string name="ask_waiting_header">SIMPLIFY AI │ %1$s</string>
@@ -413,6 +413,16 @@
     <string name="welcome_google_unavailable">Google sign-in is not available yet. You can explore the app with the demo account.</string>
     <string name="settings_local_profile">Local profile · Google sign-in is not connected</string>
     <string name="budget_save_failed">Couldn’t save this budget. Please try again.</string>
-    <string name="budget_notification_not_ready">Notifications are not sent yet. These preferences are saved for future support.</string>
+    <string name="budget_notification_schedule">One monthly alert at 80% used. Sunday summary around 8 PM, in your phone’s time zone. Android may delay background delivery.</string>
+    <string name="budget_notification_demo">Demo account: no system reminders are sent. Sign in to receive your own budget alerts.</string>
+    <string name="budget_notification_blocked">Notifications are blocked. Allow Simplify notifications and enable the Budget at 80% / Sunday spending summary channels in Android settings.</string>
+    <string name="budget_notification_allow">Allow notifications</string>
     <string name="delete_data_failed">Couldn’t delete your data. Please try again.</string>
+    <string name="widget_quick_add_description">Open a new payment in one tap.</string>
+    <string name="widget_today_description">Today’s total and quick access to your payments.</string>
+    <string name="widget_listener_description">Check, resume or reconnect TNG automatic saving.</string>
+    <string name="widget_budget_description">This month’s budget remaining, overspending and progress.</string>
+    <string name="widget_month_description">This month’s total and your three largest spending categories.</string>
+    <string name="widget_recent_description">Your three latest payments. Tap to view or edit.</string>
+    <string name="widget_shortcuts_description">Quick access to adding a payment, AI chat and your budget.</string>
 </resources>

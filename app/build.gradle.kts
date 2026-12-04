@@ -60,6 +60,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.work)
+    testImplementation(libs.androidx.work.testing)
     implementation(libs.supabase.auth)
     implementation(libs.ktor.client.android)
     implementation(libs.androidx.credentials)

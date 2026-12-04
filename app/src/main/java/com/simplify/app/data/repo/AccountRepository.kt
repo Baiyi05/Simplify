@@ -52,6 +52,25 @@ class AccountRepository internal constructor(
 ) {
     private val dao = db.dao()
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+    /** Re-read committed data inside the write queue and only mark notifications actually posted. */
+    suspend fun deliverBudgetReminders(now: LocalDateTime, generation: Long,
+        send: (com.simplify.app.data.reminders.BudgetReminder) -> Boolean): Int = submit {
+        db.withTransaction {
+            if (generation != com.simplify.app.data.session.SessionStore.generation || !Accounts.isCurrent(this@AccountRepository)) return@withTransaction 0
+            val settings = dao.settings().toModel()
+            val reminders = com.simplify.app.data.reminders.BudgetReminderPolicy.due(now,
+                dao.payments().map { it.toModel() }, book(dao.budgets(), dao.limits()), settings)
+            var sent = 0
+            for (reminder in reminders) {
+                if (dao.reminderReceipt(reminder.key) == null && generation == com.simplify.app.data.session.SessionStore.generation && send(reminder)) {
+                    dao.insertReminderReceipt(com.simplify.app.data.db.BudgetReminderReceipt(reminder.key, now.toString()))
+                    sent++
+                }
+            }
+            sent
+        }
+    }.await()
     val captureStats = dao.observeCaptureStats().stateIn(scope, SharingStarted.Eagerly, com.simplify.app.data.db.CaptureStats(0, null))
 
     suspend fun setAutoLogEnabled(enabled: Boolean, since: Long = System.currentTimeMillis()) {
@@ -87,11 +106,28 @@ class AccountRepository internal constructor(
 
     val chatHistory = dao.observeChatHistory().map { it.asReversed() }.stateIn(scope, SharingStarted.Eagerly,
         runBlocking(Dispatchers.IO) { dao.chatHistory().asReversed() })
+    val conversations = dao.observeConversations().stateIn(scope, SharingStarted.Eagerly,
+        runBlocking(Dispatchers.IO) { dao.conversations() })
+    fun observeConversation(id: String, limit: Int) = dao.observeConversationTurns(id, limit).map { it.asReversed() }
+    fun conversationSnapshot(id: String, limit: Int) = runBlocking(Dispatchers.IO) { dao.conversationTurns(id, limit).asReversed() }
+    suspend fun findConversations(query: String): Set<String> {
+        val escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return dao.searchConversations("%$escaped%").toSet()
+    }
+    suspend fun renameConversation(id: String, title: String) { submit { dao.renameConversation(id, title.trim().take(80)) }.await() }
+    suspend fun deleteConversation(id: String) { submit { db.withTransaction { dao.deleteConversationTurns(id); dao.deleteConversation(id) } }.await() }
+    suspend fun interruptChat(id: String, epoch: Long) { submit { if (epoch == aiEpoch) dao.interruptChat(id) }.await() }
 
     suspend fun beginChat(turn: AiChatTurnEntity, epoch: Long) {
         submit {
             check(epoch == aiEpoch) { "Account data was cleared" }
-            dao.insertChatTurn(turn)
+            db.withTransaction {
+                if (dao.conversation(turn.conversationId) == null) dao.insertConversation(com.simplify.app.data.db.AiConversationEntity(
+                    turn.conversationId, if (turn.conversationId == "legacy") "Previous chats" else turn.question.replace(Regex("\\s+"), " ").take(60),
+                    turn.createdAtMillis, turn.createdAtMillis))
+                dao.insertChatTurn(turn)
+                dao.touchConversation(turn.conversationId, turn.createdAtMillis)
+            }
         }.await()
     }
 
@@ -320,6 +356,8 @@ class AccountRepository internal constructor(
 
     fun setAlertAt80(on: Boolean) = write { dao.putSettings((dao.settings() ?: AccountSettingsEntity()).copy(alertAt80 = on)) }
     fun setSundaySummary(on: Boolean) = write { dao.putSettings((dao.settings() ?: AccountSettingsEntity()).copy(sundaySummary = on)) }
+    suspend fun setAlertAt80Confirmed(on: Boolean) { submit { dao.putSettings((dao.settings() ?: AccountSettingsEntity()).copy(alertAt80 = on)) }.await() }
+    suspend fun setSundaySummaryConfirmed(on: Boolean) { submit { dao.putSettings((dao.settings() ?: AccountSettingsEntity()).copy(sundaySummary = on)) }.await() }
 
     // ---- Whole account ----
 

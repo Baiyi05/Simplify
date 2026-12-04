@@ -87,6 +87,7 @@ class InsightsViewModel(
     private val repo: AccountRepository = Accounts.current,
 ) : ViewModel() {
     private val start = WeekMath.lastWeekStart(repo.today())
+    fun question(text: String) = AiRequestBuilder.weekQuestion(text, start)
     private val _state = MutableStateFlow(InsightsUiState(WeekMath.numbers(repo.payments.value, start)))
     val state: StateFlow<InsightsUiState> = _state.asStateFlow()
     private var loadJob: Job? = null

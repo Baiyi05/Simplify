@@ -31,8 +31,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SessionStore.init(this)
-        com.simplify.app.data.autolog.AutoLogRuntime.init(this)
+        com.simplify.app.platform.BackgroundBootstrap.ensure(this)
         if (savedInstanceState == null) com.simplify.app.platform.AppEntryRequests.accept(intent)
         AuthProvider.attach(this)
         lifecycleScope.launch {
@@ -73,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         com.simplify.app.data.autolog.AutoLogRuntime.refresh(this)
+        com.simplify.app.platform.BudgetReminderRuntime.checkNow(this)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

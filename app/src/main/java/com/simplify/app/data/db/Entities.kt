@@ -68,7 +68,7 @@ class Converters {
 }
 
 /** One Ask exchange. Pending exchanges become retryable after reopening, never auto-resubmitted. */
-@Entity(tableName = "ai_chat_turns")
+@Entity(tableName = "ai_chat_turns", indices = [Index("conversationId")])
 data class AiChatTurnEntity(
     @PrimaryKey val id: String,
     val question: String,
@@ -77,7 +77,14 @@ data class AiChatTurnEntity(
     val payments: Int,
     val status: String,
     val responseJson: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'legacy'") val conversationId: String = "legacy",
+    @androidx.room.ColumnInfo(defaultValue = "0") val createdAtMillis: Long = 0,
 )
+
+@Entity(tableName = "ai_conversations")
+data class AiConversationEntity(@PrimaryKey val id: String, val title: String, val createdAtMillis: Long, val updatedAtMillis: Long)
+data class AiConversationSummary(val id: String, val title: String, val createdAtMillis: Long,
+    val updatedAtMillis: Long, val turnCount: Int, val lastQuestion: String?)
 
 /** An exact-input cache: changing any transaction produces a different request key. */
 @Entity(tableName = "ai_insights")
@@ -87,3 +94,7 @@ data class AiInsightEntity(@PrimaryKey val requestKey: String, val weekStart: St
 @Entity(tableName = "notification_captures")
 data class NotificationCaptureEntity(@PrimaryKey val fingerprint: String, val paymentId: Long, val receivedAt: Long)
 data class CaptureStats(val count: Int, val lastAt: Long?)
+
+/** Notification receipts are local to the account and survive app/process restarts. */
+@Entity(tableName = "budget_reminder_receipts")
+data class BudgetReminderReceipt(@PrimaryKey val key: String, val sentAt: String)

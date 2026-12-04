@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="10dp" android:background="@drawable/widget_receipt">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="SIMPLIFY / MONEY SHORTCUTS" android:textColor="#173F33" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" android:fontFamily="monospace" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:orientation="horizontal" android:layout_marginTop="4dp">
+        <TextView android:id="@+id/widget_add" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center" android:text="+ ADD" android:background="@drawable/widget_button" android:textColor="#173F33" android:textSize="12sp" android:textStyle="bold" android:layout_marginEnd="6dp" />
+        <TextView android:id="@+id/widget_ask" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center" android:text="ASK AI" android:background="@drawable/widget_button" android:textColor="#173F33" android:textSize="12sp" android:textStyle="bold" android:layout_marginEnd="6dp" />
+        <TextView android:id="@+id/widget_budget" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center" android:text="BUDGET" android:background="@drawable/widget_button" android:textColor="#173F33" android:textSize="12sp" android:textStyle="bold" android:layout_marginEnd="0dp" />
+    </LinearLayout>
+</LinearLayout>

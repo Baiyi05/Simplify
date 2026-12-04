@@ -11,6 +11,27 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AccountDao {
+    @Query("SELECT c.*, (SELECT COUNT(*) FROM ai_chat_turns t WHERE t.conversationId = c.id) AS turnCount, (SELECT question FROM ai_chat_turns t WHERE t.conversationId = c.id ORDER BY t.rowid DESC LIMIT 1) AS lastQuestion FROM ai_conversations c ORDER BY c.updatedAtMillis DESC, c.rowid DESC")
+    fun observeConversations(): Flow<List<AiConversationSummary>>
+    @Query("SELECT c.*, (SELECT COUNT(*) FROM ai_chat_turns t WHERE t.conversationId = c.id) AS turnCount, (SELECT question FROM ai_chat_turns t WHERE t.conversationId = c.id ORDER BY t.rowid DESC LIMIT 1) AS lastQuestion FROM ai_conversations c ORDER BY c.updatedAtMillis DESC, c.rowid DESC")
+    suspend fun conversations(): List<AiConversationSummary>
+    @Query("SELECT * FROM ai_conversations WHERE id = :id") suspend fun conversation(id: String): AiConversationEntity?
+    @Insert suspend fun insertConversation(conversation: AiConversationEntity)
+    @Query("UPDATE ai_conversations SET updatedAtMillis = :time WHERE id = :id") suspend fun touchConversation(id: String, time: Long)
+    @Query("UPDATE ai_conversations SET title = :title WHERE id = :id") suspend fun renameConversation(id: String, title: String)
+    @Query("DELETE FROM ai_chat_turns WHERE conversationId = :id") suspend fun deleteConversationTurns(id: String)
+    @Query("DELETE FROM ai_conversations WHERE id = :id") suspend fun deleteConversation(id: String)
+    @Query("DELETE FROM ai_conversations") suspend fun clearConversations()
+    @Query("SELECT * FROM ai_chat_turns WHERE conversationId = :id ORDER BY rowid DESC LIMIT :limit")
+    fun observeConversationTurns(id: String, limit: Int): Flow<List<AiChatTurnEntity>>
+    @Query("SELECT * FROM ai_chat_turns WHERE conversationId = :id ORDER BY rowid DESC LIMIT :limit")
+    suspend fun conversationTurns(id: String, limit: Int): List<AiChatTurnEntity>
+    @Query("SELECT DISTINCT conversationId FROM ai_chat_turns WHERE question LIKE :pattern ESCAPE '\\' UNION SELECT id FROM ai_conversations WHERE title LIKE :pattern ESCAPE '\\'")
+    suspend fun searchConversations(pattern: String): List<String>
+    @Query("UPDATE ai_chat_turns SET status = 'stopped' WHERE id = :id AND status = 'pending'") suspend fun interruptChat(id: String)
+    @Query("SELECT * FROM budget_reminder_receipts WHERE `key` = :key") suspend fun reminderReceipt(key: String): BudgetReminderReceipt?
+    @Insert suspend fun insertReminderReceipt(receipt: BudgetReminderReceipt)
+    @Query("DELETE FROM budget_reminder_receipts") suspend fun clearReminderReceipts()
     @Query("SELECT * FROM notification_captures WHERE fingerprint = :fingerprint") suspend fun capture(fingerprint: String): NotificationCaptureEntity?
     @Insert suspend fun insertCapture(capture: NotificationCaptureEntity)
     @Query("SELECT COUNT(*) AS count, MAX(c.receivedAt) AS lastAt FROM notification_captures c INNER JOIN payments p ON p.id = c.paymentId")
@@ -81,8 +102,10 @@ interface AccountDao {
 
     @Transaction
     suspend fun clearAll() {
+        clearReminderReceipts()
         clearCaptures()
         clearChatHistory(); clearInsights()
+        clearConversations()
         clearPayments(); clearRules(); clearBudgets(); clearLimits(); clearSettings()
     }
 }

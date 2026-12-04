@@ -48,7 +48,7 @@ class AutoLogIntegrationTest {
     private suspend fun <T> StateFlow<T>.await(ok: (T) -> Boolean) = withTimeout(5_000) { first(ok) }
     private fun open() {
         Accounts.initForTests { name -> Room.databaseBuilder(context, AccountDatabase::class.java, folder.root.resolve(name).path)
-            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3).build() }
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5).build() }
         SessionStore.start(storage)
     }
     @Before fun setup() = runBlocking {

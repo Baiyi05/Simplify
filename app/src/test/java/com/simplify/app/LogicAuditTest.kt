@@ -11,6 +11,29 @@ import org.junit.Test
 import java.time.LocalDate
 
 class LogicAuditTest {
+    @Test fun quickAddRejectsMalformedThousandsSeparators() {
+        assertEquals(123450L, com.simplify.app.ui.screens.spending.parseSen("RM 1,234.50"))
+        for (invalid in listOf("1,2", "12,34", "1,,000", "-12.00")) assertNull(invalid, com.simplify.app.ui.screens.spending.parseSen(invalid))
+    }
+
+    @Test fun askingAboutLastWeekAcrossMonthBoundaryUsesThatWeekAndNoMonthlyAllowance() {
+        val start = LocalDate.of(2026, 11, 23)
+        val question = AiRequestBuilder.weekQuestion("How did last week go?", start)
+        assertEquals(start, AiRequestBuilder.weekStart(question))
+        val payments = listOf(
+            Payment(1, "Last week cafe", 1250, Category.Food, start.atTime(12, 0)),
+            Payment(2, "This month", 5000, Category.Shopping, LocalDate.of(2026, 12, 1).atStartOfDay()),
+            Payment(3, "Earlier", 600, Category.Toll, start.minusDays(1).atStartOfDay()),
+        )
+        val request = AiRequestBuilder.askWeek(question, payments, start)
+        assertEquals(12.5, request.spent, 0.0)
+        assertEquals("Last week cafe", request.recent.single().merchant)
+        assertFalse(request.budget_set)
+        assertFalse(request.by_category.single().limit_set)
+        assertNull(AiRequestBuilder.weekStart("How did last week go?"))
+        assertNull(AiRequestBuilder.weekStart("Question\nPeriod: 2026-11-23 to 2026-12-12"))
+    }
+
     @Test fun unsetBudgetAndLimitsAreDistinctFromAnExplicitZero() {
         val day = LocalDate.of(2026, 11, 24)
         val payment = Payment(1, "Cafe", 1250, Category.Food, day.atTime(12, 0))

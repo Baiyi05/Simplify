@@ -59,7 +59,11 @@ fun ImportReviewRoute(onImported: () -> Unit, onCancel: () -> Unit, viewModel: I
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.done.flow.collect { onImported() } }
     val haptics = rememberHaptics()
-    val s = state ?: return
+    val s = state
+    if (s == null) {
+        com.simplify.app.ui.components.UnavailableScreen("Import review", "This import is no longer available. Choose the statement again to continue.", onCancel)
+        return
+    }
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     val plan = s.plan

@@ -8,6 +8,9 @@ import androidx.compose.runtime.key
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
@@ -147,6 +150,7 @@ fun SimplifyApp() {
  * so its dot can slide and it can slide away under detail screens.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun SimplifyNavGraph() {
     val nav = rememberNavController()
     val external by com.simplify.app.platform.AppEntryRequests.pending.collectAsStateWithLifecycle()
@@ -157,6 +161,8 @@ private fun SimplifyNavGraph() {
             entries.QUICK_ADD -> nav.navigate(Routes.QUICK_ADD) { launchSingleTop = true }
             entries.SETUP -> nav.navigate(Routes.AUTOLOG_SETUP) { launchSingleTop = true }
             entries.SPENDING -> nav.openTab(Tab.Spending)
+            entries.BUDGET -> nav.openTab(Tab.Budget)
+            entries.ASK -> nav.openTab(Tab.Ask)
             entries.PAYMENT -> {
                 if (request.owner == entries.owner() && request.paymentId > 0 && com.simplify.app.data.repo.Accounts.current.get(request.paymentId) != null)
                     nav.navigate(Routes.payment(request.paymentId)) { launchSingleTop = true }
@@ -283,7 +289,7 @@ private fun SimplifyNavGraph() {
 
     // The real bar: slides away under detail screens and back up when they close.
     AnimatedVisibility(
-        visible = barTab != null,
+        visible = barTab != null && !WindowInsets.isImeVisible,
         modifier = Modifier.align(Alignment.BottomCenter),
         enter = motion.barEnter(),
         exit = motion.barExit(),

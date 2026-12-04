@@ -39,7 +39,7 @@ fun InsightsRoute(
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val w = s.week
-    val question = stringResource(R.string.week_question)
+    val question = viewModel.question(stringResource(R.string.week_question))
 
     ScreenScaffold(
         topBar = { ScreenHeader(stringResource(R.string.week_title), subtitle = w.range, onBack = onBack) },
