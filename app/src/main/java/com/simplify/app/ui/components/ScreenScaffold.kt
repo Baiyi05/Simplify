@@ -125,13 +125,13 @@ fun LazyScreenScaffold(
         LazyColumn(
             Modifier
                 .fillMaxSize()
-                .padding(top = inner.calculateTopPadding())
+                .padding(top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding())
                 .consumeWindowInsets(inner),
             state = listState,
             contentPadding = PaddingValues(
                 start = SimplifyTheme.spacing.screenGutter,
                 end = SimplifyTheme.spacing.screenGutter,
-                bottom = inner.calculateBottomPadding() + SimplifyTheme.spacing.xl,
+                bottom = SimplifyTheme.spacing.xl,
             ),
             content = content,
         )
@@ -168,10 +168,9 @@ private fun ScrollingBody(inner: PaddingValues, scrollState: ScrollState, conten
     Column(
         Modifier
             .fillMaxSize()
-            .padding(top = inner.calculateTopPadding())   // outside the scroll: clips below status bar
+            .padding(top = inner.calculateTopPadding(), bottom = inner.calculateBottomPadding())
             .consumeWindowInsets(inner)
             .verticalScroll(scrollState)
-            .padding(bottom = inner.calculateBottomPadding()) // inside the scroll
             .padding(horizontal = SimplifyTheme.spacing.screenGutter),
         content = content,
     )

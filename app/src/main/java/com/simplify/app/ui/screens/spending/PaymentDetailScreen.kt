@@ -56,8 +56,11 @@ private val ROW_WHEN = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.E
 fun PaymentDetailRoute(onBack: () -> Unit, onDone: () -> Unit, viewModel: PaymentDetailViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.done.flow.collect { onDone() } }
-    // Opened for a payment that no longer exists: nothing to show (back is still available).
-    val s = state ?: return
+    val s = state
+    if (s == null) {
+        com.simplify.app.ui.components.UnavailableScreen("Payment unavailable", "This payment was removed or is no longer in this account.", onBack)
+        return
+    }
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     var picking by rememberSaveable { mutableStateOf(false) }

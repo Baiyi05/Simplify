@@ -220,8 +220,8 @@ fun SettingsRoute(
         if (autoLogFailed) com.simplify.app.ui.components.WarningCallout(AnnotatedString("Couldn't save the auto-log setting. Try again."))
         if (autoLogOn && (session.mode == SessionMode.Demo || autoStatus.listening)) {
             StatusRow(
-                R.drawable.ic_bell, stringResource(R.string.settings_working), stringResource(R.string.settings_ok),
-                if (session.mode == SessionMode.Demo) stringResource(R.string.settings_last_caught, FakeLogStatus.LAST_CAUGHT_MINUTES_AGO)
+                R.drawable.ic_bell, if (session.mode == SessionMode.Demo) "Demo auto-log preview" else stringResource(R.string.settings_working), if (session.mode == SessionMode.Demo) "DEMO" else stringResource(R.string.settings_ok),
+                if (session.mode == SessionMode.Demo) "Sample status only. No notifications are captured in Demo."
                     else "${autoStatus.captured} payments saved · ${autoStatus.message}", divider = true,
             )
         } else {

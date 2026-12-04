@@ -63,6 +63,23 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     val b = s.budget
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permissions by com.simplify.app.platform.BudgetReminderRuntime.permissions.collectAsStateWithLifecycle()
+    val session by com.simplify.app.data.session.SessionStore.session.collectAsStateWithLifecycle()
+    val demo = session.mode == com.simplify.app.data.session.SessionMode.Demo
+    val permissionRequest = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        com.simplify.app.platform.BudgetReminderRuntime.checkNow(context)
+    }
+    fun allowNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context,
+                android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            permissionRequest.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        else try { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)) }
+        catch (_: android.content.ActivityNotFoundException) { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) }
+    }
+    LaunchedEffect(Unit) { com.simplify.app.platform.BudgetReminderRuntime.init(context) }
 
     val a11y = LocalAccessibilityManager.current
     LaunchedEffect(toast?.id) {
@@ -130,9 +147,19 @@ fun BudgetRoute(bottomBar: @Composable () -> Unit, viewModel: BudgetViewModel = 
         }
 
         SectionHeader(stringResource(R.string.budget_notifications), Modifier.padding(top = 10.dp))
-        Text(stringResource(R.string.budget_notification_not_ready), style = t.bodySmall, color = c.textSecondary)
-        ToggleRow(stringResource(R.string.budget_alert_80), s.settings.alertAt80, viewModel::setAlertAt80, divider = true)
-        ToggleRow(stringResource(R.string.budget_sunday), s.settings.sundaySummary, viewModel::setSundaySummary)
+        Text(stringResource(if (demo) R.string.budget_notification_demo else R.string.budget_notification_schedule), style = t.bodySmall, color = c.textSecondary)
+        ToggleRow(stringResource(R.string.budget_alert_80), s.settings.alertAt80, { on ->
+            viewModel.setAlertAt80(on)
+            if (on && !demo && !permissions.budget) allowNotifications()
+        }, divider = true)
+        ToggleRow(stringResource(R.string.budget_sunday), s.settings.sundaySummary, { on ->
+            viewModel.setSundaySummary(on)
+            if (on && !demo && !permissions.sunday) allowNotifications()
+        })
+        if (!demo && ((s.settings.alertAt80 && !permissions.budget) || (s.settings.sundaySummary && !permissions.sunday))) {
+            Text(stringResource(R.string.budget_notification_blocked), style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
+            com.simplify.app.ui.components.SecondaryButton(stringResource(R.string.budget_notification_allow), ::allowNotifications, Modifier.padding(top = 8.dp))
+        }
         Spacer(Modifier.height(16.dp))
     }
 }

@@ -80,8 +80,9 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(readingScreenshot = true)
         viewModelScope.launch {
             val resolver = getApplication<Application>().contentResolver
-            val name = withContext(Dispatchers.IO) { displayName(uri) }
+            var name = "screenshot"
             try {
+                name = withContext(Dispatchers.IO) { displayName(uri) }
                 val bytes = withContext(Dispatchers.IO) { resolver.openInputStream(uri)?.use { AiUploads.read(it) } } ?: ByteArray(0)
                 val r = AiApiProvider.api.parseReceipt(bytes, name)
                 com.simplify.app.data.session.SessionStore.requireGeneration(ownerGeneration)
@@ -95,17 +96,9 @@ class AddViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
                 events.send(AddEvent.OpenQuickAdd)
-            } catch (e: AiException) {
-                com.simplify.app.data.session.SessionStore.requireGeneration(ownerGeneration)
-                ImportSession.failedFile = name
-                ImportSession.failedKind = ImportSession.Kind.Screenshot
-                events.send(AddEvent.OpenFailed)
-            } catch (e: IOException) {
-                com.simplify.app.data.session.SessionStore.requireGeneration(ownerGeneration)
-                ImportSession.failedFile = name
-                ImportSession.failedKind = ImportSession.Kind.Screenshot
-                events.send(AddEvent.OpenFailed)
-            } catch (e: SecurityException) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 com.simplify.app.data.session.SessionStore.requireGeneration(ownerGeneration)
                 ImportSession.failedFile = name
                 ImportSession.failedKind = ImportSession.Kind.Screenshot

@@ -132,8 +132,8 @@ class BudgetViewModel(private val repo: AccountRepository = Accounts.current) : 
 
     fun addToOther() = saveLimitChange(Category.Other) { repo.assignRemainingToOther(month) }
 
-    fun setAlertAt80(on: Boolean) = repo.setAlertAt80(on)
-    fun setSundaySummary(on: Boolean) = repo.setSundaySummary(on)
+    fun setAlertAt80(on: Boolean) = save { repo.setAlertAt80Confirmed(on) }
+    fun setSundaySummary(on: Boolean) = save { repo.setSundaySummaryConfirmed(on) }
 
     fun undo(t: BudgetToast) {
         if (_toast.value?.id != t.id) return

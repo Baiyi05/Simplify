@@ -34,7 +34,18 @@ fun RealAutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit) {
     val session by SessionStore.session.collectAsStateWithLifecycle()
     var failed by remember { mutableStateOf(false) }
     var showMore by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { AutoLogRuntime.refresh(context) }
+    var pendingTest by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        AutoLogRuntime.refresh(context)
+        if (pendingTest && granted) CaptureNotifications.test(context)
+        if (!granted) Toast.makeText(context, "Notifications are blocked. Enable them in Android app settings.", Toast.LENGTH_LONG).show()
+        pendingTest = false
+    }
+    fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+    }
     LaunchedEffect(Unit) { AutoLogRuntime.init(context); AutoLogRuntime.refresh(context) }
     fun open(intent: Intent) {
         try { context.startActivity(intent) }
@@ -60,7 +71,7 @@ fun RealAutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit) {
         if (!status.access) {
             SecondaryButton("Allow access", { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, Modifier.fillMaxWidth().padding(top = 8.dp))
         }
-        ToggleRow("2. Auto-save expenses", status.enabled, { if (status.access) enable(it) else open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+        if (session.userId != null) ToggleRow("2. Auto-save expenses", status.enabled, { if (status.access) enable(it) else open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             supporting = if (status.enabled) "On for this account" else "Off", divider = true)
         Text(when {
             !status.access -> "Allow access to get started"
@@ -78,10 +89,12 @@ fun RealAutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit) {
             SectionHeader("Payment reminders", Modifier.padding(top = 18.dp))
             Text(if (status.canNotify) "On · View, edit or undo saved payments" else "Optional · Auto-save works without reminders", style = t.bodySmall, color = c.textSecondary)
             SecondaryButton(if (status.canNotify) "Manage reminders" else "Allow reminders", {
-                if (Build.VERSION.SDK_INT >= 33 && !CaptureNotifications.allowed(context)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                allowNotifications()
             }, Modifier.fillMaxWidth().padding(top = 8.dp))
-            SecondaryButton("Test reminder", { CaptureNotifications.test(context) }, Modifier.fillMaxWidth().padding(top = 8.dp))
+            SecondaryButton("Test reminder", {
+                if (CaptureNotifications.allowed(context)) CaptureNotifications.test(context)
+                else { pendingTest = true; allowNotifications() }
+            }, Modifier.fillMaxWidth().padding(top = 8.dp))
             Text("Reminder only. No expense added.", style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
             SectionHeader("Missing a payment?", Modifier.padding(top = 18.dp))
             Text(status.message, style = t.bodySmall, color = c.textSecondary)
@@ -89,8 +102,8 @@ fun RealAutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit) {
             SecondaryButton("Background & battery", { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }, Modifier.fillMaxWidth().padding(top = 8.dp))
             Text("Keep TNG notifications and Simplify background activity on. Test capture with a real TNG payment.", style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 6.dp))
             SectionHeader("Home screen shortcuts", Modifier.padding(top = 18.dp))
-            listOf("Quick add · 2 × 1", "Today's spending · 4 × 2", "TNG listener · 4 × 1").forEachIndexed { index, name ->
-                SecondaryButton("Add $name", {
+            SimplifyWidgets.catalog.forEachIndexed { index, widget ->
+                SecondaryButton("Add ${widget.label}", {
                     if (!SimplifyWidgets.pin(context, index)) Toast.makeText(context, "Long-press your home screen → Widgets → Simplify", Toast.LENGTH_LONG).show()
                 }, Modifier.fillMaxWidth().padding(top = 8.dp))
             }

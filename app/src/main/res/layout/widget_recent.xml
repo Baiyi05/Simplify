@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_receipt">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="RECENT / SIMPLIFY" android:textColor="#173F33" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" android:fontFamily="monospace" />
+    <TextView android:id="@+id/widget_meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sign in to see recent payments" android:textColor="#173F33" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" />
+    <LinearLayout android:id="@+id/widget_recent_1" android:layout_width="match_parent" android:layout_height="38dp" android:visibility="gone" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_name_1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="—" android:textColor="#173F33" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/widget_value_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="RM —" android:textColor="#173F33" android:textSize="12sp" android:fontFamily="monospace" android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_recent_2" android:layout_width="match_parent" android:layout_height="38dp" android:visibility="gone" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_name_2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="—" android:textColor="#173F33" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/widget_value_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="RM —" android:textColor="#173F33" android:textSize="12sp" android:fontFamily="monospace" android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_recent_3" android:layout_width="match_parent" android:layout_height="38dp" android:visibility="gone" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_name_3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="—" android:textColor="#173F33" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/widget_value_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="RM —" android:textColor="#173F33" android:textSize="12sp" android:fontFamily="monospace" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

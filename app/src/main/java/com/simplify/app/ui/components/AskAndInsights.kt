@@ -9,6 +9,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -160,8 +165,12 @@ fun ChatComposer(
     suggestionsLabel: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    pending: Boolean = false,
+    onStop: () -> Unit = {},
 ) {
     val c = SimplifyTheme.colors
+    val t = SimplifyTheme.type
+    var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Column(
         modifier
             .fillMaxWidth()
@@ -169,26 +178,55 @@ fun ChatComposer(
             .drawBehind { drawLine(c.divider, Offset(0f, 0.5.dp.toPx()), Offset(size.width, 0.5.dp.toPx()), 1.dp.toPx()) }
             .padding(top = 8.dp, bottom = 10.dp)
     ) {
-        LazyRow(
+        if (suggestions.isNotEmpty()) LazyRow(
             Modifier.fillMaxWidth().semantics { contentDescription = suggestionsLabel },
             // end/bottom padding = room for the 2dp shadow, inside the scrolling area
             contentPadding = PaddingValues(start = 16.dp, end = 18.dp, top = 0.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Same look while an answer is on its way (design); taps are ignored until then.
-            items(suggestions) { s -> SecondaryButton(s, { if (enabled) onSuggestion(s) }) }
+            items(suggestions) { s -> SecondaryButton(s, { if (enabled && !pending) onSuggestion(s) }, enabled = enabled && !pending) }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SimplifyTextField(text, onText, Modifier.weight(1f), placeholder = placeholder)
-            // Always the design's green Send; an empty box or a pending answer makes it do nothing.
-            PrimaryButton(sendLabel, { if (enabled && text.isNotBlank()) onSend() }, height = SimplifyTheme.sizes.touchTarget)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .drawBehind {
+                drawRect(c.shadowSmall, topLeft = Offset(3.dp.toPx(), 3.dp.toPx()))
+                drawRect(c.surface)
+                drawRect(if (focused) c.focus else c.border, style = Stroke(if (focused) 2.dp.toPx() else 1.dp.toPx()))
+            }.padding(12.dp)) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = text, onValueChange = { onText(it.take(4000)) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .semantics { contentDescription = placeholder },
+                textStyle = t.body.copy(color = c.text), minLines = 1, maxLines = 5,
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.caret),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                decorationBox = { inner ->
+                    androidx.compose.foundation.layout.Box {
+                        if (text.isEmpty()) Text(placeholder, style = t.body, color = c.textSecondary)
+                        inner()
+                    }
+                },
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (pending) "Thinking…" else if (text.length > 3600) "${text.length} / 4000" else "YOUR SPENDING, EXPLAINED",
+                    style = t.meta, color = c.textSecondary, modifier = Modifier.weight(1f).padding(bottom = 8.dp))
+                val canClick = pending || (enabled && text.isNotBlank())
+                val fill = if (pending) c.primary else if (canClick) c.accent else c.surfaceSunken
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(44.dp).background(fill).border(1.dp, c.border)
+                        .clickable(enabled = canClick, role = androidx.compose.ui.semantics.Role.Button,
+                            onClick = if (pending) onStop else onSend), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(if (pending) R.drawable.ic_stop_reply else R.drawable.ic_send_up),
+                        if (pending) "Stop response" else sendLabel, Modifier.size(22.dp),
+                        tint = if (pending) c.onPrimary else if (canClick) c.onAccent else c.textSecondary)
+                }
+            }
         }
     }
 }
+
 
 @Immutable
 data class DayBar(val day: String, val value: String, val fraction: Float, val top: Boolean)

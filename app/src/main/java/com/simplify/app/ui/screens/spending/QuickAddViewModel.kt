@@ -55,9 +55,9 @@ data class QuickAddUiState(
 
 /** "6.5" → 650 sen; anything that isn't a plain positive amount → null. */
 fun parseSen(text: String): Long? {
-    val t = text.trim().removePrefix("RM").removePrefix("rm").trim().replace(",", "")
-    if (!Regex("""\d{1,6}(\.\d{0,2})?""").matches(t)) return null
-    return BigDecimal(t).movePointRight(2).toLong().takeIf { it > 0 }
+    val t = text.trim().removePrefix("RM").removePrefix("rm").trim()
+    if (!Regex("""(?:\d{1,6}|\d{1,3},\d{3})(\.\d{0,2})?""").matches(t)) return null
+    return BigDecimal(t.replace(",", "")).movePointRight(2).toLong().takeIf { it > 0 }
 }
 
 class QuickAddViewModel(
@@ -134,7 +134,8 @@ class QuickAddViewModel(
                             ?: r.category?.let { name -> Category.entries.firstOrNull { it.name == name } } ?: s.category,
                     )
                 }
-            } catch (e: AiException) {
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
                 _state.update { it.copy(reading = false, readFailed = true) }
             }
         }

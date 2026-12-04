@@ -45,8 +45,8 @@ Google 登录代码已接入 Android Credential Manager 和 Supabase Auth，需�
 正式 Google 账户的 Room 文件以 Supabase 用户 ID 区分，改名不会换账本，同名用户不会共用账本。
 旧测试账户仍是本机资料，不会自动认领为真实 Google 账户；其数据保留在旧文件中。
 
-已实现 TNG 通知自动记账、保存后的查看/撤销通知和三个桌面小组件，需要在手机授权并完成真实 TNG 通知验收。
-尚未开放：80% 预算提醒和每周通知发送；保存付款后的即时通知已经实现。
+已实现 TNG 通知自动记账、保存后的查看/撤销通知和七个桌面小组件，需要在手机授权并完成真实 TNG 通知验收。
+预算 80% 提醒、周日支出摘要和保存付款后的即时通知均已接入本机通知；仍需手机授权与系统后台调度。
 演示账户仍可使用，开发时可以显式传入 `-PuseFakeAuth=true` 测试模拟登录。
 已保存的旧测试账户数据保留，但显示为本机资料，不代表已通过 Google 验证。
 
@@ -72,31 +72,34 @@ Google Audience 在 Testing 时，将测试邮箱加入 Test users。
 
 ## 用户与后端连接检查（2026-12-03）
 
-| 功能 | 用户关联 | 后端连接与缺口 |
-| --- | --- | --- |
-| Google 登录、会话恢复、退出 | 使用 Supabase 用户 ID；实机待验收 | Supabase Auth；公开 settings 端点确认 Google provider 已启用 |
-| 交易新增、编辑、删除、撤销 | 当前用户的本机 Room | 按需求只在本机保存 |
-| 月预算、分类限额、商户分类规则 | 当前用户的本机 Room | 按需求只在本机保存 |
-| Summary、Spending、预算图表 | 根据当前用户本机账本计算 | 本地计算 |
-| Ask AI、每周 AI insights | 对话与分析缓存写入当前用户的 Room | 已接真实 AI 后端；后端仍待 JWT 校验和按用户配额；业务记录不保存 Supabase |
-| 导入草稿、截图预填、跨页面提示 | 切换账户时统一清除，异步导入和 Toast 检查来源账户 | 仅内存暂存，不上传 Supabase |
-| 一句话记账、截图识别、PDF 识别 | 确认后写当前用户本机账本 | 已接三个真实识别接口；确认后的交易本机保存；PDF 和密码留在手机 |
-| CSV 导出 | 导出当前本机账本 | 本地导出，无云端文件存储需求；导出不是云同步 |
-| 80% 提醒、每周通知偏好 | 偏好按本机账户保存 | 没有通知发送、后台调度或推送注册 |
-| TNG 通知自动记账、记账提醒、三个小组件 | 按当前真实 Google 用户的本机账户保存；权限与连接状态来自系统 | 本地严格解析，不上传通知文字；需要实机授权与验收 |
-| Delete all my data | 清当前用户本机账本、预算、规则、设置、AI 聊天和分析缓存 | 不会删除 Supabase Auth 用户；迟到的 AI 回复不能重新写回被清除的数据 |
-| 旧测试账户资料、Demo | 本机资料或独立 Demo 数据库 | 不会绑定或上传到新 Google 用户 |
+| 功能                                   | 用户关联                                                 | 后端连接与缺口                                                           |
+| -------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Google 登录、会话恢复、退出            | 使用 Supabase 用户 ID；实机待验收                        | Supabase Auth；公开 settings 端点确认 Google provider 已启用             |
+| 交易新增、编辑、删除、撤销             | 当前用户的本机 Room                                      | 按需求只在本机保存                                                       |
+| 月预算、分类限额、商户分类规则         | 当前用户的本机 Room                                      | 按需求只在本机保存                                                       |
+| Summary、Spending、预算图表            | 根据当前用户本机账本计算                                 | 本地计算                                                                 |
+| Ask AI、每周 AI insights               | 对话与分析缓存写入当前用户的 Room                        | 已接真实 AI 后端；后端仍待 JWT 校验和按用户配额；业务记录不保存 Supabase |
+| 导入草稿、截图预填、跨页面提示         | 切换账户时统一清除，异步导入和 Toast 检查来源账户        | 仅内存暂存，不上传 Supabase                                              |
+| 一句话记账、截图识别、PDF 识别         | 确认后写当前用户本机账本                                 | 已接三个真实识别接口；确认后的交易本机保存；PDF 和密码留在手机           |
+| CSV 导出                               | 导出当前本机账本                                         | 本地导出，无云端文件存储需求；导出不是云同步                             |
+| 80% 提醒、周日支出摘要                 | 当前用户 Room 中的预算、交易和提醒去重凭证               | 本机通知 + WorkManager 持久后台检查，不需要推送服务器                    |
+| TNG 通知自动记账、记账提醒、七个小组件 | 按当前账户的本机账本显示；自动监听仅支持真实 Google 用户 | 本地严格解析，不上传通知文字；需要实机授权与验收                         |
+| Delete all my data                     | 清当前用户本机账本、预算、规则、设置、AI 聊天和分析缓存  | 不会删除 Supabase Auth 用户；迟到的 AI 回复不能重新写回被清除的数据      |
+| 旧测试账户资料、Demo                   | 本机资料或独立 Demo 数据库                               | 不会绑定或上传到新 Google 用户                                           |
 
-后续可补 AI 接口的 JWT 校验和用户额度，以及预算提醒、每周通知；不需要创建 Supabase 业务表。
+后续可补 AI 接口的 JWT 校验和用户额度；不需要创建 Supabase 业务表。
 
 ## Room 中的 AI 数据
 
 每位 Google 用户使用独立 SQLite 文件（按 Supabase 用户 ID 生成文件名）；同名不会共享，改名仍使用原账本。
-`ai_chat_turns` 保存问题、结构化回答、时间、所属月份和请求状态，界面恢复最近 200 轮对话。
+`ai_conversations` 保存会话标题和时间，`ai_chat_turns` 按会话保存问题、结构化回答、时间、所属月份和请求状态。
+AI 页顶部可打开聊天记录或新对话；历史支持按标题/问题搜索、重命名、删除和重新打开。
+每次读取最近 100 轮，点击 Load earlier messages 可继续加载更早的记录，没有原来 200 轮的界面限制。
+多行输入支持独立发送按钮与停止回答，未发送草稿在切换会话时保留；记录仅属于当前账户并保存在本机。
 退出、重启后可以读取已保存的历史；未完成或失败的问题只显示手动重试，不会在打开页面时自动调用付费 AI。
 `ai_insights` 按周和请求内容的 SHA-256 缓存分析：交易不变复用缓存，交易变化重新请求。
 截图、PDF 和一句话记账仍经确认后保存为 `payments`；不额外保存原图、PDF、密码或未经确认的 AI 草稿。
-账户库从 v1 无损迁移到 v2；登录资料在应用 Room 库，认证令牌单独以 Keystore 加密保存。
+账户库无损迁移到 v5；旧版聊天归入 Previous chats，不虚构旧记录日期。登录资料在应用 Room 库，认证令牌单独以 Keystore 加密保存。
 AI 推理仍通过 Next.js / OpenRouter 联网执行，本机保存的是业务数据和返回结果。
 
 ## TNG 自动记账与桌面组件
@@ -106,7 +109,22 @@ AI 推理仍通过 Next.js / OpenRouter 联网执行，本机保存的是业务�
 1. 点击 Allow access，允许 Simplify 的通知读取权限；返回后打开 Auto-save expenses。
 2. Android 13 及以上允许发送通知，才会显示保存后的 View / edit 与 Undo；拒绝提醒权限不会阻止已授权的自动保存。
 3. 展开 More options 可管理付款提醒、测试提醒、TNG 通知和电池设置；确保 TNG 通知与 Simplify 后台运行已开启。
-4. 选择添加 Quick add（2×1）、Today（4×2）或 TNG listener（4×1）。不支持直接固定的桌面可长按桌面 → Widgets → Simplify。
+4. 在 Home screen shortcuts 中添加以下组件。不支持直接固定的桌面可长按桌面 → Widgets → Simplify。
+
+| 组件             | 默认尺寸 | 用途                                           |
+| ---------------- | -------- | ---------------------------------------------- |
+| Quick add        | 2×1      | 一键打开记账                                   |
+| Today            | 4×2      | 当日金额、笔数、添加和查看账单                 |
+| TNG listener     | 4×1      | 真实权限与连接状态、Resume / Reconnect / Setup |
+| Budget remaining | 4×2      | 本月剩余或超支金额、预算进度，点击打开预算     |
+| This month       | 4×2      | 本月总支出及前三大支出分类                     |
+| Recent payments  | 4×2      | 最新三笔付款，点击对应账单查看或编辑           |
+| Money shortcuts  | 4×1      | 添加账单 / 打开 AI 聊天 / 打开预算             |
+
+选择器使用独立的示例 `previewLayout` 和对应的 PNG `previewImage`，Android 15+ 也尝试发布 generated preview。
+预览只包含示例数据；实际桌面组件显示当前账户的本机数据，退出后隐藏金额和账单。
+账单、预算和账户变化时刷新；系统另外约每 30 分钟请求更新，跨日与后台刷新可能由 Android 延迟。
+预览图可通过 `WidgetTest.pickerPreviewsRenderAllSevenActualWidgetLayouts` 从真实 RemoteViews 渲染，输出到 `app/build/reports/widget-previews/picker-*.png`。
 
 监听器只处理包名 `my.com.tngdigital.ewallet` 的非汇总、非持续通知，其他 App（包括 Simplify 自己的提醒）立即忽略。
 按用户提供的 “DuitNow Transfer is successful! / You have successfully transferred RM 29.42 to …” 模板，
@@ -127,32 +145,3 @@ Resume 只恢复当前账户已授权的自动保存；Reconnect 调用 Android 
 重新连接仅检查当前仍可见、15 分钟内、且在本次用户登录及开启自动保存之后的通知；不能恢复已被划掉的历史。
 测试通知只验证 Simplify 自己的提醒权限，不冒充 TNG、不新增交易。真实捕获需等待一次正常 TNG 付款通知验收。
 Android、厂商省电限制或 TNG 未发出通知都可能导致无法捕获，遗漏记录可用账单导入补充。
-
-## 本地运行与手机测试
-
-用 Android Studio 打开项目根目录，等待 Gradle Sync。Gradle JDK 选择 Android Studio 自带的 JBR 21。
-
-- 电脑：在 Device Manager 创建 Android 模拟器（API 26 以上），选择该设备，点击 Run ▶。
-- USB 手机：开启开发者选项和 USB 调试，用数据线连接电脑，在手机允许调试；在 Android Studio 设备列表选手机，点击 Run ▶。
-- Wi-Fi 手机（Android 11 以上）：电脑与手机连接同一 Wi-Fi；手机开启开发者选项 → 无线调试；Android Studio 选择 Pair Devices Using Wi-Fi，用二维码或配对码配对，再选择手机点击 Run ▶。
-
-Run 会自动构建、安装并启动调试版，无需手动导出或传送 APK。后续修改后再次 Run；兼容的修改也可用 Apply Changes。
-如果手机已有不同签名的版本，直接更新可能失败；不要为排障直接卸载，先导出需要保留的本机账本。
-
-PowerShell 命令行构建与检查：
-
-```powershell
-$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
-# 手机或模拟器连接后，直接安装调试版
-.\gradlew.bat :app:installDebug
-```
-
-TNG 页面验收：使用真实 Google 账户进入 Settings → Check setup；确认默认只显示两步设置与状态。
-授权后返回页面，开启 Auto-save expenses，等待 Ready for your next payment。
-展开 More options，检查提醒、测试提醒、排障入口与桌面组件；折叠后这些控件应隐藏。
-在窄屏、系统大字体下检查文字换行、按钮和滚动，底部 Done 应始终可操作。
-Test reminder 仅测试 Simplify 提醒，不新增支出。完整自动记账需在装有 TNG 的真机上等待一次正常付款通知，检查账本与查看/撤销操作。
-Demo 账户使用独立的演示设置流程，不用于验收真实监听。
-
-官方步骤：[真机 USB / Wi-Fi 调试](https://developer.android.com/studio/run/device)、[模拟器运行](https://developer.android.com/studio/run/emulator)。

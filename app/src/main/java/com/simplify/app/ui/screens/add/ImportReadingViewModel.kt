@@ -78,8 +78,11 @@ class ImportReadingViewModel(app: Application) : AndroidViewModel(app) {
     private val passwords = Channel<String>(Channel.CONFLATED)
 
     private val job = viewModelScope.launch {
-        StatementPdf.init(app)
-        run(ImportSession.pendingUri)
+        try {
+            StatementPdf.init(app)
+            run(ImportSession.pendingUri)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { fail(_state.value.fileName) }
     }
 
     /** Unlock: try the typed mobile number (normalised first, then as typed). */

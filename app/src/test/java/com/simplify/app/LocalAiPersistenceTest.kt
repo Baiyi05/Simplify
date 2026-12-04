@@ -48,7 +48,7 @@ class LocalAiPersistenceTest {
 
     private fun open() {
         Accounts.initForTests { name -> Room.databaseBuilder(context, AccountDatabase::class.java, folder.root.resolve(name).path)
-            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3).build() }
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5).build() }
         SessionStore.start(storage)
     }
     private fun <T : ViewModel> keep(vm: T): T = vm.also {
@@ -203,6 +203,126 @@ class LocalAiPersistenceTest {
         assertTrue(Accounts.current.chatHistory.value.isEmpty())
     }
 
+    @Test fun conversationsCanBeReopenedSearchedRenamedAndDeletedWithoutAiCalls() = runBlocking {
+        var calls = 0
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun ask(request: AskRequest): AskResponse { calls++; return reply }
+        }
+        val vm = keep(AskViewModel(ai))
+        vm.send("Food 50%_discount")
+        val first = vm.state.await { !it.busy && it.items.lastOrNull() is ChatItem.Answer }.conversationId!!
+        vm.state.await { it.conversations.size == 1 }
+        vm.onInput("First draft")
+        vm.newConversation()
+        vm.send("Toll spending")
+        val second = vm.state.await { !it.busy && it.items.lastOrNull() is ChatItem.Answer }.conversationId!!
+        vm.state.await { it.conversations.size == 2 }
+        assertNotEquals(first, second)
+        assertTrue(vm.renameConversation(first, "Food plan"))
+        vm.onHistoryQuery("%_")
+        vm.state.await { it.historyQuery == "%_" && it.history.size == 1 }
+        assertEquals(first, vm.state.value.history.single().id)
+        vm.openConversation(first)
+        val reopened = vm.state.await { !it.loadingHistory && it.items.filterIsInstance<ChatItem.Question>().singleOrNull()?.text == "Food 50%_discount" }
+        assertEquals("First draft", reopened.input)
+        assertEquals("Food plan", reopened.conversationTitle)
+        assertEquals(2, calls)
+        assertTrue(vm.deleteConversation(first))
+        vm.state.await { it.conversations.size == 1 && it.conversationId == null }
+        restart()
+        val restored = keep(AskViewModel(ai))
+        assertEquals(second, restored.state.value.conversationId)
+        assertEquals("Toll spending", restored.state.value.items.filterIsInstance<ChatItem.Question>().single().text)
+        assertEquals(2, calls)
+    }
+
+    @Test fun stoppingAndDeletingPendingConversationCannotResurrectMessages() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun ask(request: AskRequest): AskResponse { entered.complete(Unit); return awaitCancellation() }
+        }
+        val vm = keep(AskViewModel(ai))
+        vm.send("Stop this")
+        entered.await()
+        vm.stop()
+        val stopped = vm.state.await { !it.busy && (it.items.lastOrNull() as? ChatItem.Failed)?.stopped == true }
+        assertTrue((stopped.items.last() as ChatItem.Failed).stopped)
+        assertTrue(vm.deleteConversation(stopped.conversationId!!))
+        restart()
+        assertTrue(Accounts.current.chatHistory.value.isEmpty())
+        assertTrue(Accounts.current.conversations.value.isEmpty())
+    }
+
+    @Test fun questionFromAnotherScreenIsKeptWhileAResponseIsRunning() = runBlocking {
+        var calls = 0
+        val entered = CompletableDeferred<Unit>()
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun ask(request: AskRequest): AskResponse {
+                calls++
+                if (calls == 1) { entered.complete(Unit); return awaitCancellation() }
+                return reply
+            }
+        }
+        val vm = keep(AskViewModel(ai))
+        vm.send("First question")
+        entered.await()
+        vm.send("Question from last week")
+        assertEquals("Question from last week", vm.state.value.input)
+        assertNotNull(vm.state.value.historyError)
+        assertEquals(1, calls)
+        vm.stop()
+        vm.state.await { !it.busy }
+        vm.sendTyped()
+        vm.state.await { !it.busy && it.items.lastOrNull() is ChatItem.Answer }
+        assertEquals(2, calls)
+    }
+
+    @Test fun longConversationCanLoadAllTurnsBeyondTheOldTwoHundredLimit() = runBlocking {
+        val repo = Accounts.current
+        repeat(205) { index -> repo.beginChat(AiChatTurnEntity("turn-$index", "Question $index", "12:00", "DECEMBER", 0,
+            "complete", LocalAiCodec.encode(reply), conversationId = "long", createdAtMillis = index.toLong() + 1), repo.aiEpoch) }
+        repo.conversations.await { it.singleOrNull()?.turnCount == 205 }
+        val vm = keep(AskViewModel(FakeAiApi(0)))
+        assertEquals(100, vm.state.value.items.filterIsInstance<ChatItem.Question>().size)
+        assertTrue(vm.state.value.canLoadEarlier)
+        vm.loadEarlier()
+        vm.state.await { !it.loadingHistory && it.items.filterIsInstance<ChatItem.Question>().size == 200 }
+        vm.loadEarlier()
+        val all = vm.state.await { !it.loadingHistory && !it.canLoadEarlier }
+        assertEquals(205, all.items.filterIsInstance<ChatItem.Question>().size)
+        assertEquals("Question 0", all.items.filterIsInstance<ChatItem.Question>().first().text)
+    }
+
+    @Test fun versionFourChatHistoryMigratesToLegacyConversationWithoutTruncation() = runBlocking {
+        val path = folder.root.resolve("v4-chat.db")
+        Room.databaseBuilder(context, AccountDatabase::class.java, path.path).build().let { fresh ->
+            fresh.openHelper.writableDatabase
+            fresh.close()
+        }
+        SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READWRITE).use { old ->
+            old.execSQL("DROP TABLE ai_chat_turns")
+            old.execSQL("DROP TABLE ai_conversations")
+            old.execSQL("DROP TABLE room_master_table")
+            old.execSQL("CREATE TABLE ai_chat_turns (id TEXT NOT NULL PRIMARY KEY, question TEXT NOT NULL, time TEXT NOT NULL, monthName TEXT NOT NULL, payments INTEGER NOT NULL, status TEXT NOT NULL, responseJson TEXT)")
+            old.beginTransaction()
+            try {
+                repeat(205) { old.execSQL("INSERT INTO ai_chat_turns VALUES (?, ?, '12:00', 'DECEMBER', 0, 'failed', NULL)", arrayOf("old-$it", "Old question $it")) }
+                old.setTransactionSuccessful()
+            } finally { old.endTransaction() }
+            old.version = 4
+        }
+        val migrated = Room.databaseBuilder(context, AccountDatabase::class.java, path.path)
+            .addMigrations(AccountDatabase.MIGRATION_4_5).build()
+        try {
+            val legacy = migrated.dao().conversations().single()
+            assertEquals("Previous chats", legacy.title)
+            assertEquals(205, legacy.turnCount)
+            assertEquals(0L, legacy.createdAtMillis)
+            assertEquals(205, migrated.dao().conversationTurns("legacy", 300).size)
+            assertEquals("Old question 0", migrated.dao().conversationTurns("legacy", 300).last().question)
+        } finally { migrated.close() }
+    }
+
     @Test fun existingVersionOneLedgerMigratesWithoutLosingPayments() = runBlocking {
         val path = folder.root.resolve("legacy.db")
         SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
@@ -217,7 +337,7 @@ class LocalAiPersistenceTest {
             db.version = 1
         }
         val db = Room.databaseBuilder(context, AccountDatabase::class.java, path.path)
-            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3).build()
+            .addMigrations(AccountDatabase.MIGRATION_1_2, AccountDatabase.MIGRATION_2_3, AccountDatabase.MIGRATION_3_4, AccountDatabase.MIGRATION_4_5).build()
         try {
             assertEquals(1250L, db.dao().payments().single().amountSen)
             db.dao().insertChatTurn(AiChatTurnEntity("new", "Still works", "12:00", "DECEMBER", 1, "pending"))

@@ -10,12 +10,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextOverflow
+import com.simplify.app.ui.components.PlainIconButton
+import com.simplify.app.ui.components.DashedDivider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,8 +43,6 @@ import com.simplify.app.ui.components.AnswerTable
 import com.simplify.app.ui.components.ChatComposer
 import com.simplify.app.ui.components.LazyScreenScaffold
 import com.simplify.app.ui.components.OneLineText
-import com.simplify.app.ui.components.ScreenHeader
-import com.simplify.app.ui.components.SecondaryButton
 import com.simplify.app.ui.components.TextLinkButton
 import com.simplify.app.ui.components.UserBubble
 import com.simplify.app.ui.components.WarningCallout
@@ -55,15 +64,25 @@ fun AskRoute(
     val t = SimplifyTheme.type
     val list = rememberLazyListState()
     val reduced = SimplifyTheme.motion.reduced
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var previousConversation by remember { mutableStateOf<String?>(null) }
+    var previousQuestion by remember { mutableStateOf<String?>(null) }
 
     // Questions sent from other screens arrive once (one-shot), while this tab is shown.
     LaunchedEffect(viewModel) { AskRequests.events.flow.collect { viewModel.send(it) } }
     // Keep the newest message in view, down to its last line (also when an answer
     // replaces the waiting card).
-    LaunchedEffect(s.items.lastOrNull()?.key) {
-        val last = s.items.lastIndex
+    LaunchedEffect(s.conversationId, s.items.lastOrNull()?.key, s.loadingHistory) {
+        if (s.loadingHistory) return@LaunchedEffect
+        val question = s.items.filterIsInstance<ChatItem.Question>().lastOrNull()?.key
+        val shouldScroll = previousConversation != s.conversationId || previousQuestion != question || !list.canScrollForward
+        previousConversation = s.conversationId
+        previousQuestion = question
+        val last = s.items.lastIndex + (if (s.canLoadEarlier) 1 else 0) + (if (s.historyError != null) 1 else 0)
         if (last < 0) return@LaunchedEffect
-        if (reduced) list.scrollToItem(last, Int.MAX_VALUE) else list.animateScrollToItem(last, Int.MAX_VALUE)
+        if (shouldScroll) {
+            if (reduced) list.scrollToItem(last) else list.animateScrollToItem(last)
+        }
     }
 
     val suggestions = listOf(
@@ -74,8 +93,18 @@ fun AskRoute(
 
     LazyScreenScaffold(
         topBar = {
-            ScreenHeader(stringResource(R.string.ask_title)) {
-                SecondaryButton(stringResource(R.string.ask_last_week), openLastWeek)
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PlainIconButton(R.drawable.ic_chat_history, "Chat history", { showHistory = true })
+                    Text("Simplify AI", style = t.sectionTitle, color = c.heading, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+                    PlainIconButton(R.drawable.ic_pencil, "New conversation", viewModel::newConversation)
+                }
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(s.conversationTitle, style = t.bodySmall, color = c.textSecondary, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                    TextLinkButton(stringResource(R.string.ask_last_week), openLastWeek)
+                }
+                DashedDivider()
             }
         },
         bottomBar = {
@@ -87,16 +116,27 @@ fun AskRoute(
                     onSend = viewModel::sendTyped,
                     sendLabel = stringResource(R.string.ask_send),
                     placeholder = stringResource(R.string.ask_placeholder),
-                    suggestions = suggestions.map { it.first },
+                    suggestions = if (s.items.any { it is ChatItem.Intro }) suggestions.map { it.first } else emptyList(),
                     onSuggestion = { label -> viewModel.send(suggestions.first { it.first == label }.second) },
                     suggestionsLabel = stringResource(R.string.ask_suggestions),
-                    enabled = !s.busy,
+                    enabled = !s.loadingHistory,
+                    pending = s.busy,
+                    onStop = viewModel::stop,
                 )
                 if (!WindowInsets.isImeVisible) bottomBar()
             }
         },
         listState = list,
     ) {
+        if (s.historyError != null) item(key = "local-error") {
+            WarningCallout(androidx.compose.ui.text.AnnotatedString(s.historyError!!))
+        }
+        if (s.canLoadEarlier) item(key = "load-earlier") {
+            TextLinkButton(if (s.loadingHistory) "Loading…" else "Load earlier messages", viewModel::loadEarlier)
+        }
+        if (s.loadingHistory && s.items.any { it is ChatItem.Intro }) item(key = "loading") {
+            Text("Loading conversation…", style = t.bodySmall, color = c.textSecondary)
+        }
         items(s.items, key = { it.key }) { item ->
             Box(Modifier.fillMaxWidth().padding(top = if (item is ChatItem.Stamp) 14.dp else 10.dp)) {
                 when (item) {
@@ -115,7 +155,7 @@ fun AskRoute(
                     )
                     is ChatItem.Question -> UserBubble(item.text)
                     is ChatItem.Answer -> AiAnswerCard(item.time) {
-                        Text(aiAnswerText(item.text, item.highlight), style = t.body.copy(lineHeight = t.bodySmall.lineHeight), color = c.text)
+                        SelectionContainer { Text(aiAnswerText(item.text, item.highlight), style = t.body.copy(lineHeight = t.bodySmall.lineHeight), color = c.text) }
                         if (item.table.isNotEmpty()) AnswerTable(item.table)
                         // One line when it fits (design); on narrow phones the link drops below.
                         FlowRow(
@@ -135,7 +175,7 @@ fun AskRoute(
                         stringResource(R.string.ask_waiting, item.payments),
                     )
                     is ChatItem.Failed -> WarningCallout(
-                        boldLead(stringResource(R.string.ask_error_lead), stringResource(R.string.ask_error_rest)),
+                        if (item.stopped) androidx.compose.ui.text.AnnotatedString("Response stopped. You can retry this question.") else boldLead(stringResource(R.string.ask_error_lead), stringResource(R.string.ask_error_rest)),
                         Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                         actionLabel = stringResource(R.string.ask_retry),
                         onAction = { viewModel.retry(item.key) },
@@ -144,4 +184,5 @@ fun AskRoute(
             }
         }
     }
+    if (showHistory) ChatHistorySheet(s, viewModel) { showHistory = false }
 }
