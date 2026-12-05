@@ -119,4 +119,27 @@ class TngNotificationParserTest {
         assertEquals("SHOP", parse("DuitNow Payment", "You have paid RM8.00 to SHOP TP0000000000000000000.")!!.merchant)
         assertNull(parse("Transfer Successful.", "RM 5.00 has been successfully transferred to 0123456789."))
     }
+
+    @Test fun paidFor_isRecorded() {
+        assertExpense(1000, "Cleanpro Express Sdn Bhd", false, "Payment", "You have paid RM10.00 for Cleanpro Express Sdn Bhd.")
+        assertExpense(123450, "Cleanpro Express Sdn Bhd", false, "Payment", "You have paid RM1,234.50 for Cleanpro Express Sdn Bhd.")
+    }
+
+    @Test fun transferredFor_isNotRead() =
+        assertNull(parse("DuitNow Transfer is successful!", "You have successfully transferred RM 29.42 for Test Recipient."))
+
+    @Test fun travelPass_isRecordedAsThePassInTransport() {
+        assertExpense(5000, "My50 Pass", false, "Payment successful",
+            "Travel Pass: You have paid RM 50.00 for your My50 Pass. View your updated pass details now.")
+        assertEquals(com.simplify.app.data.model.Category.Transport, Parser.categoryFor("My50 Pass"))
+        assertNull(Parser.categoryFor("Cleanpro Express Sdn Bhd"))
+    }
+
+    @Test fun tngCompanyName_isRecognisedWhateverThePunctuation() {
+        val tng = parse("Payment", "You have paid RM50.00 for Touch 'n Go Sdn. Bhd.")!!
+        assertEquals(5000L, tng.amountSen)
+        assertTrue(Parser.isTngCompany(tng.merchant))
+        listOf("Touch 'n Go Sdn. Bhd.", "TOUCH N GO SDN BHD", "Touch ’n Go", "touch-n-go sdn bhd").forEach { assertTrue(it, Parser.isTngCompany(it)) }
+        listOf("My50 Pass", "Touch 'n Go Reload Kiosk", "VILLAGE GROCER").forEach { assertFalse(it, Parser.isTngCompany(it)) }
+    }
 }

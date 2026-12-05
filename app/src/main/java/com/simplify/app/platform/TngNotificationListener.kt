@@ -46,7 +46,7 @@ class TngNotificationListener : NotificationListenerService() {
         scope.launch {
             try {
                 val payment = Payment(0, expense.merchant, expense.amountSen,
-                    repo.categoryRuleFor(expense.merchant) ?: Category.Other,
+                    repo.categoryRuleFor(expense.merchant) ?: TngNotificationParser.categoryFor(expense.merchant) ?: Category.Other,
                     Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDateTime(),
                     if (expense.transfer) "DuitNow transfer" else "", PaymentSource.AutoLog, needsTypeReview = expense.transfer)
                 val saved = repo.captureNotification(fingerprint, payment, sbn.postTime, generation, time) ?: return@launch

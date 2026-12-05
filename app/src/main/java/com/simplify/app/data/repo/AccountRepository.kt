@@ -8,6 +8,7 @@ import com.simplify.app.data.db.AiInsightEntity
 import com.simplify.app.data.ai.InsightsRequest
 import com.simplify.app.data.ai.InsightsResponse
 import com.simplify.app.data.ai.LocalAiCodec
+import com.simplify.app.data.autolog.TngNotificationParser
 import com.simplify.app.data.db.AccountSettingsEntity
 import com.simplify.app.data.db.CategoryLimitEntity
 import com.simplify.app.data.db.CategoryRuleEntity
@@ -177,11 +178,36 @@ class AccountRepository internal constructor(
             val settings = dao.settings()
             if (generation != com.simplify.app.data.session.SessionStore.generation || settings?.autoLogEnabled != true ||
                 postedAt < settings.autoLogSince || eventAt < settings.autoLogSince || dao.capture(fingerprint) != null) return@withTransaction null
+            // One TNG purchase can post two notifications: one paid to "Touch 'n Go Sdn. Bhd." and one naming
+            // the product (e.g. "My50 Pass"). Keep one payment with the more specific merchant, in either order.
+            tngTwinOf(payment, postedAt)?.let { twin ->
+                dao.insertCapture(com.simplify.app.data.db.NotificationCaptureEntity(fingerprint, twin.id, postedAt))
+                if (TngNotificationParser.isTngCompany(payment.merchant)) return@withTransaction null // already specific
+                val merged = twin.copy(merchant = payment.merchant, merchantKey = payment.merchant.lowercase(),
+                    category = if (payment.category != Category.Other) payment.category else twin.category)
+                dao.upsert(merged)
+                return@withTransaction merged.toModel()
+            }
             val id = dao.insert(PaymentEntity.of(payment, keepId = false))
             dao.insertCapture(com.simplify.app.data.db.NotificationCaptureEntity(fingerprint, id, postedAt))
             payment.copy(id = id)
         }
     }.await()
+
+    /**
+     * The auto-logged payment that [payment] repeats: same amount, captured within [TNG_TWIN_WINDOW_MS], exactly one
+     * of the two paid to Touch 'n Go itself, neither a transfer, and not already merged. Two other merchants never merge.
+     */
+    private suspend fun tngTwinOf(payment: Payment, postedAt: Long): PaymentEntity? {
+        if (payment.source != com.simplify.app.data.model.PaymentSource.AutoLog || payment.needsTypeReview ||
+            payment.kind != PaymentKind.Expense || payment.splitGroup != null) return null
+        val newIsTng = TngNotificationParser.isTngCompany(payment.merchant)
+        return dao.capturedNear(payment.amountSen, postedAt - TNG_TWIN_WINDOW_MS, postedAt + TNG_TWIN_WINDOW_MS, postedAt).firstOrNull {
+            it.source == com.simplify.app.data.model.PaymentSource.AutoLog && !it.needsTypeReview &&
+                it.kind == PaymentKind.Expense.name && it.splitGroup == null &&
+                TngNotificationParser.isTngCompany(it.merchant) != newIsTng && dao.captureCount(it.id) == 1
+        }
+    }
 
     suspend fun undoCapture(fingerprint: String, paymentId: Long): Boolean = submit {
         db.withTransaction {
@@ -524,6 +550,9 @@ class AccountRepository internal constructor(
     }
 
     internal companion object {
+        /** Two TNG notifications for one purchase arrive within this of each other. */
+        const val TNG_TWIN_WINDOW_MS = 3 * 60_000L
+
         fun defaultCategories() = Category.entries.mapIndexed { i, c ->
             val title = listOf("Food & mamak", "Grab & transit", "Toll & parking", "Shopping", "Bills", "Other")[i]
             CategoryEntity(c.name, title, title.lowercase(java.util.Locale.ROOT), c.name)
