@@ -144,6 +144,35 @@ class LedgerUiTest {
         assertEquals(Accounts.current.today(), selected?.to)
     }
 
+    @Config(qualifiers = "w360dp-h740dp-mdpi")
+    @Test fun filterSheetAllChipsClearDatesAmountsAndClose() {
+        var selected: LedgerFilters? = null
+        var dismissed = false
+        compose.setContent { SimplifyTheme { LedgerFilterSheet(LedgerFilters(), { dismissed = true }, { selected = it }) } }
+        val selectable = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)
+        // "All" is a chip in both groups, selected while nothing narrower is picked.
+        compose.onAllNodes(hasText("All") and selectable).assertCountEquals(2).assertAll(isSelected())
+        compose.onNode(hasText("Transfer") and selectable).performScrollTo().performClick().assertIsSelected()
+        compose.onAllNodes(hasText("All") and selectable)[0].assertIsNotSelected()
+        // Clear dates only once a date is set.
+        compose.onNodeWithText("Clear dates").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Filter start date").performScrollTo().performClick()
+        compose.onNode(hasText("OK", ignoreCase = true) and hasClickAction()).performClick()
+        compose.onNodeWithText("Clear dates").performScrollTo().performClick()
+        compose.onNodeWithText("Clear dates").assertDoesNotExist()
+        // Min and max side by side; min > max is flagged inline.
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput("20")
+        compose.onAllNodes(hasSetTextAction())[1].performTextInput("10")
+        compose.onNodeWithText("Below min", ignoreCase = true).assertExists()
+        compose.onAllNodes(hasSetTextAction())[1].performTextClearance()
+        compose.onAllNodes(hasSetTextAction())[1].performTextInput("30")
+        compose.onNodeWithText("Below min", ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText("Apply filters", ignoreCase = true).performScrollTo().performClick()
+        assertEquals(LedgerFilters(minSen = 2000, maxSen = 3000, kind = PaymentKind.Transfer), selected)
+        compose.onNodeWithContentDescription("Close filters").performClick()
+        assertTrue(dismissed)
+    }
+
     private fun capture(name: String) = compose.runOnIdle {
         val view = compose.activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)

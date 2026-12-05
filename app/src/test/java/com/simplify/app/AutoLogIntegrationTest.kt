@@ -159,4 +159,74 @@ class AutoLogIntegrationTest {
         Accounts.current.flush()
         assertTrue(Accounts.current.payments.value.isEmpty())
     }
+
+    // --- One TNG purchase, two notifications ---
+
+    private val tngPaid = "Payment" to "You have paid RM50.00 for Touch 'n Go Sdn. Bhd."
+    private val my50Paid = "Payment successful" to "Travel Pass: You have paid RM 50.00 for your My50 Pass. View your updated pass details now."
+
+    private fun tng(content: Pair<String, String>, id: Int, posted: Long): StatusBarNotification {
+        val n = Notification.Builder(context, "tng-fixture").setSmallIcon(R.drawable.ic_notification)
+            .setWhen(posted).setContentTitle(content.first).setContentText(content.second).build()
+        val pkg = TngNotificationParser.PACKAGE
+        return StatusBarNotification(pkg, pkg, id, null, 10001, 0, 0, n, UserHandle.getUserHandleForUid(10001), posted)
+    }
+
+    private suspend fun postInOrder(first: Pair<String, String>, second: Pair<String, String>) {
+        val now = System.currentTimeMillis()
+        controller.get().onNotificationPosted(tng(first, 1, now))
+        Accounts.current.payments.await { it.size == 1 }
+        controller.get().onNotificationPosted(tng(second, 2, now + 20_000))
+        Accounts.current.flush()
+    }
+
+    private suspend fun assertOneMy50Pass() {
+        val payment = Accounts.current.payments.await { it.singleOrNull()?.merchant == "My50 Pass" }.single()
+        assertEquals(5000L, payment.amountSen)
+        assertEquals("My50 Pass", payment.merchant)
+        assertEquals(Category.Transport, payment.category)
+        assertEquals(PaymentSource.AutoLog, payment.source)
+    }
+
+    @Test fun tngCompanyThenPass_isOnePassPayment_andUndoRemovesIt() = runBlocking {
+        postInOrder(tngPaid, my50Paid)
+        assertOneMy50Pass()
+        // The "Saved" notification was replaced by the pass one; its Undo removes the single payment.
+        val isPass = { n: Notification -> n.actions?.size == 2 && n.extras.getCharSequence(Notification.EXTRA_TEXT)?.contains("My50 Pass") == true }
+        val confirmation = withTimeout(5_000) {
+            while (shadowOf(manager).allNotifications.none(isPass)) delay(5)
+            shadowOf(manager).allNotifications.first(isPass)
+        }
+        assertEquals(1, shadowOf(manager).allNotifications.count { it.actions?.size == 2 })
+        confirmation.actions[1].actionIntent.send()
+        shadowOf(Looper.getMainLooper()).idle()
+        Accounts.current.payments.await { it.isEmpty() }
+        Unit
+    }
+
+    @Test fun passThenTngCompany_isOnePassPayment() = runBlocking {
+        postInOrder(my50Paid, tngPaid)
+        assertOneMy50Pass()
+    }
+
+    @Test fun twoRealMerchantsWithTheSameAmount_stayTwoPayments() = runBlocking {
+        postInOrder("Payment" to "You have paid RM50.00 for Cleanpro Express Sdn Bhd.", "DuitNow Payment" to "You have paid RM50.00 to ROIYARU SUSHI.")
+        assertEquals(setOf("Cleanpro Express Sdn Bhd", "ROIYARU SUSHI"), Accounts.current.payments.await { it.size == 2 }.map { it.merchant }.toSet())
+    }
+
+    @Test fun tngCompanyAndATransferWithTheSameAmount_stayTwoPayments() = runBlocking {
+        postInOrder(tngPaid, "DuitNow Transfer is successful!" to "You have successfully transferred RM 50.00 to Test Recipient.")
+        assertEquals(2, Accounts.current.payments.await { it.size == 2 }.size)
+    }
+
+    @Test fun tngCompanyAndPassMoreThanThreeMinutesApart_stayTwoPayments() = runBlocking {
+        val repo = Accounts.current
+        val now = System.currentTimeMillis()
+        val time = java.time.LocalDateTime.now()
+        fun payment(merchant: String, category: Category) = com.simplify.app.data.model.Payment(0, merchant, 5000, category, time, "", PaymentSource.AutoLog)
+        assertNotNull(repo.captureNotification("a", payment("Touch 'n Go Sdn. Bhd", Category.Other), now, SessionStore.generation))
+        assertNotNull(repo.captureNotification("b", payment("My50 Pass", Category.Transport), now + 3 * 60_000 + 1_000, SessionStore.generation))
+        repo.flush()
+        assertEquals(setOf("Touch 'n Go Sdn. Bhd", "My50 Pass"), repo.payments.await { it.size == 2 }.map { it.merchant }.toSet())
+    }
 }

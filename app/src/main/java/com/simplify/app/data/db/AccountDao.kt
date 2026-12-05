@@ -48,6 +48,10 @@ interface AccountDao {
     @Query("DELETE FROM budget_reminder_receipts") suspend fun clearReminderReceipts()
     @Query("SELECT * FROM notification_captures WHERE fingerprint = :fingerprint") suspend fun capture(fingerprint: String): NotificationCaptureEntity?
     @Insert suspend fun insertCapture(capture: NotificationCaptureEntity)
+    /** Captured payments of [amountSen] whose notification arrived between [from] and [to], closest to [at] first. */
+    @Query("SELECT p.* FROM payments p INNER JOIN notification_captures c ON c.paymentId = p.id WHERE p.amountSen = :amountSen AND c.receivedAt BETWEEN :from AND :to GROUP BY p.id ORDER BY MIN(ABS(c.receivedAt - :at))")
+    suspend fun capturedNear(amountSen: Long, from: Long, to: Long, at: Long): List<PaymentEntity>
+    @Query("SELECT COUNT(*) FROM notification_captures WHERE paymentId = :paymentId") suspend fun captureCount(paymentId: Long): Int
     @Query("SELECT COUNT(*) AS count, MAX(c.receivedAt) AS lastAt FROM notification_captures c INNER JOIN payments p ON p.id = c.paymentId")
     fun observeCaptureStats(): Flow<CaptureStats>
     @Query("DELETE FROM notification_captures") suspend fun clearCaptures()
