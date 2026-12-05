@@ -183,6 +183,7 @@ class AppFlowAuditTest {
 
     @Test fun importReviewSelectionAndConfirmationWritesOnlyChosenPayments() {
         val date = Accounts.current.today()
+        val originalIds = Accounts.current.payments.value.map { it.id }.toSet()
         ImportSession.plan = ImportPlan("audit.pdf",
             listOf(StatementRow("unclear", date, "Audit merchant", 750, null)), emptyList(),
             listOf(StatementRow("sorted", date, "Audit toll", 350, com.simplify.app.data.model.Category.Toll)))
@@ -190,9 +191,16 @@ class AppFlowAuditTest {
         compose.setContent { SimplifyTheme { ImportReviewRoute({ imported = true }, {}) } }
         compose.onNode(hasText("Food & mamak") and hasClickAction()).performScrollTo().performClick()
         click("Import 2 payments")
-        compose.waitUntil(10_000) { imported }
-        assertEquals(750L, Accounts.current.payments.value.single { it.merchant == "Audit merchant" }.amountSen)
-        assertEquals(com.simplify.app.data.model.Category.Food, Accounts.current.payments.value.single { it.merchant == "Audit merchant" }.category)
+        // The insert commits before Room's observable query publishes its new snapshot.
+        compose.waitUntil(10_000) { imported && Accounts.current.payments.value.any { it.id !in originalIds } }
+        val added = Accounts.current.payments.value.filter { it.id !in originalIds }
+        assertEquals(2, added.size)
+        val food = added.single { it.merchant == "Audit merchant" }
+        assertEquals(750L, food.amountSen)
+        assertEquals(com.simplify.app.data.model.Category.Food, food.category)
+        val toll = added.single { it.merchant == "Audit toll" }
+        assertEquals(350L, toll.amountSen)
+        assertEquals(com.simplify.app.data.model.Category.Toll, toll.category)
         assertNull(ImportSession.plan)
     }
 }
