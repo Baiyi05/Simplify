@@ -272,7 +272,6 @@ private fun SimplifyNavGraph() {
         composable(Routes.SETTINGS) {
             SettingsRoute(
                 onBack = { nav.popBackStack() },
-                onScenarioShown = { nav.popBackStack(Tab.Summary.route, inclusive = false) },
                 onCheckSetup = { nav.navigate(Routes.AUTOLOG_SETUP) },
                 onDeleted = { nav.finishTo(Tab.Summary) },
                 bottomBar = { bar(Tab.Summary) },

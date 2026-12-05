@@ -32,9 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplify.app.R
-import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.auth.AuthProvider
-import com.simplify.app.data.demo.DemoScenario
 import com.simplify.app.data.fake.FakeLogStatus
 import com.simplify.app.data.repo.Accounts
 import com.simplify.app.data.session.SessionMode
@@ -43,7 +41,6 @@ import com.simplify.app.ui.components.ButtonKind
 import com.simplify.app.ui.components.ConfirmDialog
 import com.simplify.app.ui.components.DashedDivider
 import com.simplify.app.ui.components.HardShadowButton
-import com.simplify.app.ui.components.LeaderRow
 import com.simplify.app.ui.components.OneLineText
 import com.simplify.app.ui.components.ScreenHeader
 import com.simplify.app.ui.components.ScreenScaffold
@@ -67,8 +64,6 @@ import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
-    private val _aiOffline = MutableStateFlow(AiApiProvider.fake.alwaysFail)
-    val aiOffline: StateFlow<Boolean> = _aiOffline.asStateFlow()
 
     /** "Saved 46 payments as CSV." Cleared when leaving. */
     private val _exported = MutableStateFlow<Int?>(null)
@@ -85,8 +80,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Accounts.current
     val payments = repo.payments
 
-    /** Demo account only: rebuilds it in that state (First run = empty, like a new account). */
-    fun showScenario(scenario: DemoScenario) = repo.applyScenario(scenario)
     fun setAutoLog(on: Boolean) {
         if (SessionStore.session.value.mode == SessionMode.Demo) { FakeLogStatus.setAutoLog(on); return }
         viewModelScope.launch {
@@ -96,12 +89,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { _autoLogFailed.value = true }
         }
-    }
-
-    /** Demo: make every Simplify AI call fail, to show the error screens. */
-    fun setAiOffline(offline: Boolean) {
-        AiApiProvider.fake.alwaysFail = offline
-        _aiOffline.value = offline
     }
 
     fun export(uri: Uri) {
@@ -155,7 +142,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
-    onScenarioShown: () -> Unit,
     onCheckSetup: () -> Unit,
     onDeleted: () -> Unit,
     bottomBar: @Composable () -> Unit,
@@ -169,7 +155,6 @@ fun SettingsRoute(
     val autoLogOn = if (session.mode == SessionMode.Demo) demoAutoLogOn else autoStatus.enabled
     val autoLogFailed by viewModel.autoLogFailed.collectAsStateWithLifecycle()
     val payments by viewModel.payments.collectAsStateWithLifecycle()
-    val aiOffline by viewModel.aiOffline.collectAsStateWithLifecycle()
     val exported by viewModel.exported.collectAsStateWithLifecycle()
     val exportFailed by viewModel.exportFailed.collectAsStateWithLifecycle()
     val deleteFailed by viewModel.deleteFailed.collectAsStateWithLifecycle()
@@ -241,17 +226,6 @@ fun SettingsRoute(
         Text(stringResource(R.string.settings_remind), style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
         SecondaryButton(stringResource(R.string.settings_check_setup), onCheckSetup)
 
-        // What Simplify keeps (same list as the privacy promise in CLAUDE.md)
-        SectionHeader(stringResource(R.string.settings_keeps), Modifier.padding(top = 22.dp))
-        val kept = stringResource(R.string.keep_kept)
-        val never = stringResource(R.string.keep_never)
-        listOf(R.string.keep_date, R.string.keep_amount, R.string.keep_merchant, R.string.keep_category).forEach {
-            LeaderRow(stringResource(it), kept)
-        }
-        listOf(R.string.keep_wallet, R.string.keep_phone, R.string.keep_bank, R.string.keep_pdf, R.string.keep_notification, R.string.keep_other_apps).forEach {
-            LeaderRow(stringResource(it), never)
-        }
-
         // Your data
         SectionHeader(stringResource(R.string.settings_your_data), Modifier.padding(top = 22.dp))
         Row(
@@ -271,43 +245,6 @@ fun SettingsRoute(
         }
         if (deleteFailed) com.simplify.app.ui.components.WarningCallout(AnnotatedString(stringResource(R.string.delete_data_failed)))
 
-        // Demo data (for the judges). The states rebuild the demo account, so they are
-        // only offered there: a signed-in account's data is never replaced.
-        SectionHeader(stringResource(R.string.settings_demo_data), Modifier.padding(top = 22.dp))
-        if (session.mode == SessionMode.Demo) {
-        Text(
-            stringResource(R.string.settings_demo_hint),
-            style = t.bodySmall, color = c.textSecondary,
-            modifier = Modifier.padding(bottom = SimplifyTheme.spacing.md),
-        )
-        val options = listOf(
-            DemoScenario.OnTrack to R.string.demo_on_track,
-            DemoScenario.NearLimit to R.string.demo_near_limit,
-            DemoScenario.Over to R.string.demo_over,
-            DemoScenario.FirstRun to R.string.demo_first_run,
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { (scenario, label) ->
-                        SecondaryButton(
-                            stringResource(label),
-                            {
-                                viewModel.showScenario(scenario)
-                                onScenarioShown()
-                            },
-                            Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-        }
-        ToggleRow(
-            stringResource(R.string.demo_ai_offline), aiOffline, viewModel::setAiOffline,
-            Modifier.padding(top = 12.dp),
-            supporting = stringResource(R.string.demo_ai_offline_hint),
-        )
         DashedDivider(Modifier.padding(top = 12.dp))
         Text(
             stringResource(R.string.settings_version),
