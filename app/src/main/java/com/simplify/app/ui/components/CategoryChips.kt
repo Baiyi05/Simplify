@@ -39,6 +39,8 @@ fun CategoryChips(
     /** Read by TalkBack for the group, e.g. "Category for DUITNOW QR 88213". */
     groupLabel: String? = null,
     allowManage: Boolean = true,
+    /** When set, an "All" chip comes first, selected while [selected] is null (filters). */
+    onSelectAll: (() -> Unit)? = null,
 ) {
     val repo = Accounts.current
     val catalogue by repo.categories.collectAsStateWithLifecycle()
@@ -53,6 +55,7 @@ fun CategoryChips(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (onSelectAll != null) SelectChip("All", selected == null, onSelectAll, Modifier, minHeight = 40.dp, compact = true)
                 catalogue.filter { !it.archived || it.id == selected?.name }.map { Category(it.id) }.forEach { cat ->
                     SelectChip(
                         com.simplify.app.ui.components.categoryLabel(cat), cat == selected, { onSelect(cat) },
