@@ -22,11 +22,11 @@ function generationSchema(schema: z.ZodObject) {
 }
 
 // Create per request: no shared conversations or persistent filesystem.
-export function createSimplifyAgent(schema: z.ZodObject, kind: "text" | "vision", maxOutputTokens = 2048) {
+export function createSimplifyAgent(schema: z.ZodObject, kind: "text" | "vision", maxOutputTokens = 2048, selectedKey?: string) {
   const { apiKey, model } = getOpenRouterConfig(kind);
   return createDeepAgent({
     model: new ChatOpenRouter({
-      apiKey,
+      apiKey: selectedKey ?? apiKey,
       model,
       temperature: 0,
       maxRetries: 0,

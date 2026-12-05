@@ -46,6 +46,43 @@ class SummaryScreenTest {
         store.clear(); SessionStore.signOut(); Accounts.closeCurrent(); session.close()
     }
 
+    @Test fun spendingDonutUsesRealAmountsAndResetsWhenMonthChanges() {
+        val month = java.time.YearMonth.of(2026, 12)
+        val custom = Category("custom_household")
+        val data = listOf(Payment(1, "Cafe", 3000, Category.Food, month.atDay(2).atStartOfDay()),
+            Payment(2, "Shop", 1000, custom, month.atDay(3).atStartOfDay()),
+            Payment(3, "Own money", 9000, Category.Food, month.atDay(4).atStartOfDay(), kind = PaymentKind.Transfer),
+            Payment(4, "Salary", 10000, Category.Other, month.atDay(4).atStartOfDay(), kind = PaymentKind.Income),
+            Payment(5, "Last month", 1200, Category.Toll, month.minusMonths(1).atDay(3).atStartOfDay()))
+        val selectedMonth = androidx.compose.runtime.mutableStateOf(month)
+        compose.setContent { SimplifyTheme { CategoryShareChart(data, selectedMonth.value) } }
+        compose.onNodeWithTag("chart-selected-amount").assertTextEquals("RM 40.00")
+        compose.onNodeWithTag("chart-category-Food").performClick()
+        compose.onNodeWithTag("chart-selected-amount").assertTextEquals("RM 30.00")
+        compose.onNodeWithText("75.0%", substring = false).assertIsDisplayed()
+        capture("category-chart")
+        compose.onNodeWithTag("chart-category-custom_household").performClick()
+        compose.onNodeWithTag("chart-selected-amount").assertTextEquals("RM 10.00")
+        compose.runOnUiThread { selectedMonth.value = month.minusMonths(1) }
+        compose.onNodeWithTag("chart-selected-amount").assertTextEquals("RM 12.00")
+        compose.onNodeWithText("Total spent").assertIsDisplayed()
+        compose.runOnUiThread { selectedMonth.value = month.minusMonths(2) }
+        compose.onNodeWithTag("chart-selected-amount").assertTextEquals("RM 0.00")
+        compose.onNodeWithText("No spending recorded for this month.").assertIsDisplayed()
+    }
+
+    @Test fun chartIncludesAllCustomCategoriesWithoutMixingSplitPayments() {
+        val month = java.time.YearMonth.of(2026,12)
+        val rows = (1..8).map { Payment(it.toLong(), "Shop", it * 100L, Category("custom_$it"), month.atDay(1).atStartOfDay(), splitGroup = "same") }
+        assertEquals(3600L, spendingSlices(rows, month).sumOf { it.sen })
+        compose.setContent { SimplifyTheme { CategoryShareChart(rows, month) } }
+        compose.onNodeWithTag("chart-category-custom_1").assertDoesNotExist()
+        compose.onNodeWithText("All 8 categories").performClick()
+        compose.onNodeWithTag("chart-category-custom_1").assertExists()
+        compose.onNodeWithTag("chart-category-custom_1").performClick()
+        compose.onNodeWithTag("chart-selected-amount").assertTextEquals("RM 1.00")
+    }
+
     @Test fun detectiveOpensTheActualPurchase() {
         val repo = Accounts.current
         val now = repo.now()

@@ -14,9 +14,10 @@ import kotlin.math.abs
     val category: String? = null, val merchant: String? = null, val days: String = "all",
     val metric: String = "spend", val selectedOnly: Boolean = false,
     val action: ActionSpec? = null,
+    val actions: List<ActionSpec>? = null,
 )
 @Keep data class IntentInput(val question: String, val today: String, val earliest: String,
-    val categories: List<CategoryOptionDto>, val previous: QueryScope?)
+    val categories: List<CategoryOptionDto>, val previous: QueryScope?, val multi_action: Boolean = true)
 
 // Stored only with the local chat answer. The intent endpoint receives the scope without IDs.
 @Keep data class LedgerContext(val scope: QueryScope, val ids: List<Long>)
@@ -79,7 +80,7 @@ class LedgerQuery(
     private val bills: List<PaymentTemplateEntity>, private val catalogue: List<CategoryOptionDto>,
 ) {
     fun input(question: String, previous: LedgerContext?) = IntentInput(question, today.toString(),
-        (payments.minOfOrNull { it.time.toLocalDate() }?.coerceAtMost(today) ?: today).toString(), catalogue, previous?.scope?.copy(action = null))
+        (payments.minOfOrNull { it.time.toLocalDate() }?.coerceAtMost(today) ?: today).toString(), catalogue, previous?.scope?.copy(action = null, actions = null))
 
     fun run(question: String, scope: QueryScope, previous: LedgerContext?): LedgerResult {
         val start = LocalDate.parse(scope.start)
@@ -105,7 +106,7 @@ class LedgerQuery(
         }
         val rows = eligible.filter { it.time.toLocalDate() in start..end }
         val before = if (from != null && to != null) eligible.filter { it.time.toLocalDate() in from..to } else emptyList()
-        val context = LedgerContext(scope.copy(action = null), (rows + before).map { it.id }.distinct())
+        val context = LedgerContext(scope.copy(action = null, actions = null), (rows + before).map { it.id }.distinct())
         val month = YearMonth.from(end)
         val budget = budgets.forMonth(month)
         val monthRows = payments.expenses().filter { it.time.toLocalDate() in month.atDay(1)..end }

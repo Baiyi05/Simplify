@@ -43,9 +43,10 @@ fun SelectChip(
     modifier: Modifier = Modifier,
     category: Category? = null,
     minHeight: Dp = SimplifyTheme.sizes.touchTarget,
+    compact: Boolean = false,
 ) {
     val c = SimplifyTheme.colors
-    val style = SimplifyTheme.type.buttonSecondary
+    val style = if (compact) SimplifyTheme.type.bodySmall else SimplifyTheme.type.buttonSecondary
     val haptics = rememberHaptics()
     Row(
         modifier
@@ -59,7 +60,7 @@ fun SelectChip(
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (category == null) Alignment.CenterHorizontally else Alignment.Start),
     ) {
         if (category != null) {
-            Icon(painterResource(categoryVisual(category).iconRes), null, Modifier.size(20.dp), tint = categoryVisual(category).colors.content)
+            Icon(painterResource(categoryVisual(category).iconRes), null, Modifier.size(if (compact) 16.dp else 20.dp), tint = categoryVisual(category).colors.content)
         }
         BasicText(
             label,

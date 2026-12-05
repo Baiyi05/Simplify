@@ -40,6 +40,45 @@ class RealAiApiTest {
         throw AssertionError("Expected AiException")
     }
 
+    @Test fun streamReceivesPartialUnicodeBeforeCompletionAndChecksFinalResponse() = runBlocking {
+        val answer = """{"answer":"餐饮 RM420","highlight":"","table":[],"based_on":501}"""
+        val sse = ": keepalive\n\ndata: {\"type\":\"start\"}\n\n" +
+            "data: {\"type\":\"delta\",\"text\":\"餐饮\"}\n\n" +
+            "data: {\"type\":\"delta\",\"text\":\" RM420\"}\n\n" +
+            "data: {\"type\":\"done\",\"response\":" + answer + "}\n\n"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+            .setChunkedBody(sse, 7).throttleBody(50, 100, TimeUnit.MILLISECONDS))
+        val partial = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val events = mutableListOf<AskStreamEvent>()
+        val pending = async {
+            api.streamAsk(AskRequest("餐饮", "2026-11", 0.0, 420.0, 6, emptyList(), emptyList(), facts = "Food RM420", records = 501))
+                .collect { events += it; if (it.type == "delta") partial.complete(Unit) }
+        }
+        withTimeout(5000) { partial.await() }
+        assertFalse(pending.isCompleted)
+        pending.await()
+        assertEquals("餐饮", events.first().text)
+        assertEquals("餐饮 RM420", events.last().response!!.answer)
+        assertEquals("/ask-stream", recorded().path)
+    }
+
+    @Test fun streamRejectsEofOrErrorWithoutSavingPartialText() = runBlocking {
+        for (tail in listOf("", "data: {\"type\":\"error\"}\n\n")) {
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")
+                .setBody("data: {\"type\":\"delta\",\"text\":\"Partial\"}\n\n" + tail))
+            failure { api.streamAsk(AskRequest("test", "2026-11", 0.0, 0.0, 0, emptyList(), emptyList())).collect {} }
+            recorded()
+        }
+    }
+
+    @Test fun cancellingStreamClosesNetworkCall() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val pending = async { api.streamAsk(AskRequest("test", "2026-11", 0.0, 0.0, 0, emptyList(), emptyList())).collect {} }
+        delay(100)
+        pending.cancelAndJoin()
+        withTimeout(2000) { while (client.dispatcher.runningCallsCount() != 0) delay(10) }
+    }
+
     @Test fun realBackendIsTheDefaultImplementation() {
         assertTrue(if (BuildConfig.USE_FAKE_AI) AiApiProvider.api is FakeAiApi else AiApiProvider.api is RealAiApi)
         assertEquals("https://simplify-backend-six.vercel.app/", BuildConfig.AI_BASE_URL)

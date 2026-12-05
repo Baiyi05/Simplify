@@ -45,7 +45,7 @@ class LedgerFeaturesTest {
     private fun payment(sen: Long = 2000, category: Category = Category.Food) = Payment(0, "Test cafe", sen, category, repo.now(), source = PaymentSource.Manual)
 
     @Test fun customCategorySurvivesRenameArchiveAndAccountRestartWithBudgetsAndAi() = runBlocking<Unit> {
-        val pets = repo.saveCategory(null, "Pets", "Other")
+        val pets = repo.saveCategory(null, "Aquarium", "Other")
         repo.categories.await { it.any { c -> c.id == pets.name } }
         repo.addConfirmed(payment(category = pets))
         repo.payments.await { it.size == 1 }
@@ -93,7 +93,7 @@ class LedgerFeaturesTest {
     }
 
     @Test fun filtersCombineInclusiveDatesCategoryAmountsTypeAndSearchWithTotals() = runBlocking<Unit> {
-        val pets = repo.saveCategory(null, "Pets", "Other")
+        val pets = repo.saveCategory(null, "Aquarium", "Other")
         val today = repo.today()
         repo.addAllConfirmed(listOf(payment(1000, pets).copy(merchant = "Pet shop", time = today.atTime(0, 0)),
             payment(2000, pets).copy(merchant = "Pet clinic", time = today.atTime(23, 59)),
@@ -114,7 +114,7 @@ class LedgerFeaturesTest {
     }
 
     @Test fun splitIsAtomicPreservesTotalAndCanBeUndone() = runBlocking<Unit> {
-        val pets = repo.saveCategory(null, "Pets", "Other")
+        val pets = repo.saveCategory(null, "Aquarium", "Other")
         repo.addConfirmed(payment(10000))
         repo.payments.await { it.size == 1 }
         val original = repo.payments.value.single()

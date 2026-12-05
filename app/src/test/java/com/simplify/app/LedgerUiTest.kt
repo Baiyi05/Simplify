@@ -51,17 +51,17 @@ class LedgerUiTest {
         compose.onNodeWithContentDescription("Amount (RM)").performScrollTo().performTextInput("18.50")
         compose.onNodeWithContentDescription("Merchant").performScrollTo().performTextInput("Pet shop")
         compose.onNodeWithText("+ Category", ignoreCase = true).performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Category name").performTextInput("Pets")
+        compose.onNodeWithContentDescription("Category name").performTextInput("Aquarium")
         compose.onNodeWithText("Food", ignoreCase = true).performScrollTo().performClick()
         compose.onNodeWithText("Save category", ignoreCase = true).performScrollTo().performClick()
-        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Pets", ignoreCase = true) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Pets", ignoreCase = true).assertIsSelected()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("Aquarium", ignoreCase = true) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Aquarium", ignoreCase = true).assertIsSelected()
         assertEquals("18.50", vm.state.value.amount)
         assertEquals("Pet shop", vm.state.value.merchant)
         compose.onNodeWithText("Save RM 18.50", ignoreCase = true).performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Pets", ignoreCase = true).fetchSemanticsNodes(); saved }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Aquarium", ignoreCase = true).fetchSemanticsNodes(); saved }
         val p = Accounts.current.payments.value.single()
-        assertEquals("Pets", Accounts.current.categoryTitle(p.category))
+        assertEquals("Aquarium", Accounts.current.categoryTitle(p.category))
         assertEquals("Food", Accounts.current.categories.value.single { it.id == p.category.name }.icon)
         assertEquals(1850L, p.amountSen)
     }
@@ -109,7 +109,7 @@ class LedgerUiTest {
 
     @Test fun filtersAndTemplatesHaveWorkingEntryPointsAndTotals() {
         val repo = Accounts.current
-        val pets = runBlocking { repo.saveCategory(null, "Pets", "Other") }
+        val pets = runBlocking { repo.saveCategory(null, "Aquarium", "Other") }
         val payment = Payment(0, "Pet shop", 1850, pets, repo.now(), source = PaymentSource.Manual)
         runBlocking { repo.addAllConfirmed(listOf(payment, payment.copy(merchant = "Cafe", category = Category.Food))); repo.saveTemplate(payment, "Pet food") }
         compose.waitUntil(5_000) { repo.payments.value.size == 2 && repo.categories.value.any { it.id == pets.name } }
@@ -118,7 +118,7 @@ class LedgerUiTest {
         var used = false
         compose.setContent { SimplifyTheme { SpendingRoute({}, { used = true }, {}, vm) } }
         compose.onNodeWithText("Filters", ignoreCase = true).performClick()
-        compose.onNode(hasText("Pets", ignoreCase = true) and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)).performScrollTo().performClick()
+        compose.onNode(hasText("Aquarium", ignoreCase = true) and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)).performScrollTo().performClick()
         compose.onNodeWithText("Apply filters", ignoreCase = true).performScrollTo().performClick()
         compose.waitUntil(5_000) { vm.state.value.count == 1 }
         compose.onNodeWithText("1 record · Spent RM 18.50").assertIsDisplayed()

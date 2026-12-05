@@ -76,6 +76,11 @@ class AiException(message: String, cause: Throwable? = null) : Exception(message
 
 @Keep data class QuickBatch(val items: List<QuickAddResponse>)
 
+@Keep data class AskStreamEvent(val type: String, val text: String? = null, val response: AskResponse? = null)
+interface StreamingAskApi {
+    fun streamAsk(request: AskRequest): kotlinx.coroutines.flow.Flow<AskStreamEvent>
+}
+
 interface BatchQuickAdd {
     suspend fun drafts(request: QuickAddRequest): List<QuickAddResponse>
 }

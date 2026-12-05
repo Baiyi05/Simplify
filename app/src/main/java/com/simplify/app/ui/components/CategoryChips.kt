@@ -1,6 +1,8 @@
 package com.simplify.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -28,6 +30,7 @@ import com.simplify.app.data.model.Category
  * the account's active categories as chips, with inline creation and management.
  * Selected = mustard and pressed in. [selected] may be null when nothing is picked yet.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryChips(
     selected: Category?,
@@ -49,16 +52,13 @@ fun CategoryChips(
             .selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        catalogue.filter { !it.archived || it.id == selected?.name }.map { Category(it.id) }.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { cat ->
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                catalogue.filter { !it.archived || it.id == selected?.name }.map { Category(it.id) }.forEach { cat ->
                     SelectChip(
                         com.simplify.app.ui.components.categoryLabel(cat), cat == selected, { onSelect(cat) },
-                        Modifier.weight(1f), category = cat, minHeight = 48.dp,
+                        Modifier, category = cat, minHeight = 40.dp, compact = true,
                     )
                 }
-                if (pair.size == 1) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            }
         }
         if (allowManage) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton("+ Category", { focus.clearFocus(); create = true }, Modifier.weight(1f))

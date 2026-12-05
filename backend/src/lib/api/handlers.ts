@@ -13,9 +13,9 @@ function validateCategoryIds(ids: string[], options?: z.infer<typeof s.categorie
 
 export const intent = withErrors(async request => {
   const input = await readJson(request, s.intentRequestSchema);
-  const scope = await runStructured(s.scopeSchema.extend({ action: s.actionSchema.nullable().optional(), category: s.allowedCategories(input.categories, true).nullable() }),
-    "Resolve a ledger query and, only for an explicit request to change the ledger, propose one action. Read-only questions MUST have action=null. Never claim execution. Return a complete resolved scope using ISO dates inclusive, never later than today. " +
-    "Action types: categorize selected expenses to target category ID, rule for exact future merchant name and target, category to create name, budget for current month with amount in RM and target ID (null only for overall), bill with name/amount/first due ISO date/target, split one selected expense with explicit category+amount parts, add for new transaction(s). For missing required details, unknown target, unsupported edit, deletion or multiple actions choose clarify. Unused fields null and parts empty. Never invent amounts. For categorize or split, scope.category filters the OLD records only. For 'those' keep previous scope and set selectedOnly=true. Never use target as source filter. " +
+  const scope = await runStructured(s.scopeSchema.extend({ actions: z.array(s.actionSchema).max(5).optional(), action: s.actionSchema.nullable().optional(), category: s.allowedCategories(input.categories, true).nullable() }),
+    "Resolve a ledger query and, only for an explicit request to change the ledger, return every requested action in actions (maximum five). Set action=null when actions is used. Read-only questions MUST have action=null. Never claim execution. Return a complete resolved scope using ISO dates inclusive, never later than today. " +
+    "Action types: categorize selected expenses to target category ID, rule for exact future merchant name and target, category to create name, budget for current month with amount in RM and target ID (null only for overall), bill with name/amount/first due ISO date/target, split one selected expense with explicit category+amount parts, add for new transaction(s). For missing required details, unknown target, unsupported edit, deletion choose clarify. Include instruction on each action with only that operation’s original text. Never drop a requested operation. For budget RM1200 and breakfast RM10 return budget and add, and the add instruction must contain ONLY breakfast RM10. Combine multiple new payments in one add. Unused fields null and parts empty. Never invent amounts. For categorize or split, scope.category filters the OLD records only. For 'those' keep previous scope and set selectedOnly=true. Never use target as source filter. " +
     "Only for follow-ups inherit previous filters and metric. For unrelated topics start fresh with this month to date, all days, no filters. " +
     "If asking 'what about last month?' keep the previous category and merchant and compare with the previous range. For 'only weekends' keep BOTH ranges and set days=weekend. " +
     "Set selectedOnly only for explicit references to those exact rows, never for a date change. Use merchant substring for brands like Grab. TNG toll means Toll category, no merchant. " +
@@ -26,14 +26,17 @@ export const intent = withErrors(async request => {
   if (scope.start > scope.end || scope.end > input.today || (scope.compareStart == null) !== (scope.compareEnd == null) ||
       (scope.compareStart && scope.compareEnd && (scope.compareStart > scope.compareEnd || scope.compareEnd > input.today)) ||
       (scope.selectedOnly && !input.previous)) throw new ApiError(502, "INVALID_SCOPE", "Invalid date range or selection.");
-  const action = scope.action;
-  if (action) {
+  const actions = scope.actions?.length ? scope.actions : scope.action ? [scope.action] : [];
+  for (const action of actions) {
     const active = s.allowedCategories(input.categories);
     if ((action.target && !active.safeParse(action.target).success) ||
         action.parts.some(p => !active.safeParse(p.category).success))
       throw new ApiError(502, "INVALID_ACTION", "Unknown target category.");
   }
-  return jsonResponse(scope);
+  if (!input.multi_action && actions.length > 1) {
+    return jsonResponse({ ...scope, actions: [], action: { type: "clarify", target: null, name: null, amount: null, due: null, parts: [] } });
+  }
+  return jsonResponse(input.multi_action ? scope : { ...scope, actions: undefined, action: actions[0] ?? null });
 });
 
 export const ask = withErrors(async request => {

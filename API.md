@@ -23,6 +23,13 @@ Unknown or ambiguous edits require clarification. There is no remote write endpo
 The user must confirm the preview. The app rechecks affected records transactionally
 and refuses stale confirmations and destructive undo after later edits.
 
+POST /ask-stream (new Android narrative)
+Accepts the /ask request with facts and records required. Returns text/event-stream
+with data JSON events: start; delta with text; done with response (AskResponse).
+A sanitized error event terminates failed output. No action execution is streamed.
+Heartbeat comments are allowed. Clients must require done and verify the final text.
+Cancellation aborts the upstream call. Partial output is never replayed on another Key.
+
 POST /ask (Ask AI)
 New Android versions send facts and records with recent=[] after querying the full
 account on the phone. Facts can contain totals, grouping labels, comparison deltas,

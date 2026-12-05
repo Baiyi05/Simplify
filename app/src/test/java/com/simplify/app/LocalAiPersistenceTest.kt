@@ -154,8 +154,8 @@ class LocalAiPersistenceTest {
         val api = FakeAiApi(0)
         suspend fun apply(spec: ActionSpec, ids: List<Long> = emptyList()) =
             repo.confirmProposal(repo.propose(spec, ids, "test", api))
-        val categoryUndo = apply(ActionSpec("category", name = "Pets"))
-        val pets = repo.categories.await { list -> list.any { it.title == "Pets" } }.first { it.title == "Pets" }
+        val categoryUndo = apply(ActionSpec("category", name = "Aquarium"))
+        val pets = repo.categories.await { list -> list.any { it.title == "Aquarium" } }.first { it.title == "Aquarium" }
         categoryUndo()
         repo.categories.await { list -> list.none { it.id == pets.id } }
         val month = repo.currentMonth()
@@ -178,6 +178,81 @@ class LocalAiPersistenceTest {
         merge()
         repo.payments.await { it.singleOrNull() == original }
         Unit
+    }
+
+    @Test fun combinedBudgetAndBreakfastConfirmAndUndoTogether() = runBlocking {
+        val repo = Accounts.current
+        var extracted = ""
+        val api = object : AiApi by FakeAiApi(0), BatchQuickAdd {
+            override suspend fun intent(input: IntentInput) = QueryScope(input.today, input.today, actions = listOf(
+                ActionSpec("budget", "Food", amount = 1200.0, instruction = "Set food budget RM1200"),
+                ActionSpec("add", instruction = "Breakfast today RM10")))
+            override suspend fun drafts(request: QuickAddRequest): List<QuickAddResponse> {
+                extracted = request.text
+                return listOf(QuickAddResponse(10.0, "Breakfast", null, "Food", "", emptyList()))
+            }
+        }
+        val vm = keep(AskViewModel(api))
+        vm.send("Set food budget 1200 and breakfast today 10rm")
+        vm.state.await { it.canConfirm && !it.busy && it.items.any { row -> row is ChatItem.Answer } }
+        assertEquals("Breakfast today RM10", extracted)
+        assertTrue(repo.payments.value.isEmpty())
+        val savedPreview = repo.chatHistory.await { list -> list.any { it.status == "complete" } }.last { it.status == "complete" }
+        assertTrue(LocalAiCodec.answer(savedPreview.responseJson)!!.answer.contains("1,200.00"))
+        vm.applyAction()
+        vm.state.await { it.canUndo }
+        repo.payments.await { it.size == 1 }
+        repo.budgets.await { it.forMonth(repo.currentMonth()).limit(Category.Food) == 120000L }
+        vm.applyAction(true)
+        vm.state.await { it.actionStatus == "Undone." }
+        repo.payments.await { it.isEmpty() }
+        repo.budgets.await { it.forMonth(repo.currentMonth()).limit(Category.Food) == null }
+        val original = repo.budgets.value.forMonth(repo.currentMonth())
+        val invalid = Proposal(LedgerEdit.Batch(listOf(
+            LedgerEdit.Limit(repo.currentMonth(), Category.Food, 120000, original),
+            LedgerEdit.Move(listOf(Payment(9999, "Missing", 100, Category.Food, repo.now())), Category.Bills)
+        )), "", repo.aiEpoch)
+        assertTrue(runCatching { repo.confirmProposal(invalid) }.isFailure)
+        assertEquals(original, repo.budgets.value.forMonth(repo.currentMonth()))
+    }
+
+    @Test fun partialChatIsVisibleButOnlyCompleteAnswerIsPersisted() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val api = object : AiApi by FakeAiApi(0), StreamingAskApi {
+            override suspend fun intent(input: IntentInput) = QueryScope(input.today, input.today)
+            override fun streamAsk(request: AskRequest) = kotlinx.coroutines.flow.flow {
+                emit(AskStreamEvent("delta", "First "))
+                gate.await()
+                emit(AskStreamEvent("delta", "second"))
+                emit(AskStreamEvent("done", response = AskResponse("First second", "", emptyList(), 0)))
+            }
+        }
+        val vm = keep(AskViewModel(api))
+        vm.send("Explain spending")
+        vm.state.await { it.items.filterIsInstance<ChatItem.Answer>().any { a -> a.text == "First " && a.streaming } }
+        assertTrue(vm.state.value.busy)
+        assertFalse(Accounts.current.chatHistory.value.any { it.status == "complete" })
+        gate.complete(Unit)
+        vm.state.await { !it.busy && it.items.filterIsInstance<ChatItem.Answer>().any { a -> a.text == "First second" && !a.streaming } }
+        restart()
+        val restored = keep(AskViewModel(api))
+        assertEquals("First second", restored.state.value.items.filterIsInstance<ChatItem.Answer>().single().text)
+    }
+
+    @Test fun stoppingPartialChatDoesNotPersistAnAnswer() = runBlocking {
+        val api = object : AiApi by FakeAiApi(0), StreamingAskApi {
+            override suspend fun intent(input: IntentInput) = QueryScope(input.today, input.today)
+            override fun streamAsk(request: AskRequest) = kotlinx.coroutines.flow.flow {
+                emit(AskStreamEvent("delta", "Partial"))
+                awaitCancellation()
+            }
+        }
+        val vm = keep(AskViewModel(api))
+        vm.send("Explain spending")
+        vm.state.await { it.items.filterIsInstance<ChatItem.Answer>().any { a -> a.streaming } }
+        vm.stop()
+        vm.state.await { !it.busy && it.items.any { a -> a is ChatItem.Failed && a.stopped } }
+        assertFalse(Accounts.current.chatHistory.value.any { it.status == "complete" })
     }
 
     @Test fun askAnswersSurviveRestartAndOpeningNeverCallsAi() = runBlocking {

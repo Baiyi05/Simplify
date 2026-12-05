@@ -23,12 +23,13 @@ export const scopeSchema = z.object({
   selectedOnly: z.boolean(),
 }).strict();
 export const actionSchema = z.object({
+  instruction: z.string().min(1).max(4000).optional(),
   type: z.enum(["categorize", "rule", "category", "budget", "bill", "split", "add", "clarify"]),
   target: categorySchema.nullable(), name: label.nullable(), amount: money.nullable(), due: date.nullable(),
   parts: z.array(z.object({ category: categorySchema, amount: money }).strict()).max(20),
 }).strict();
 export const intentRequestSchema = z.object({
-  question: z.string().trim().min(1).max(4000), today: date, earliest: date,
+  multi_action: z.boolean().optional(), question: z.string().trim().min(1).max(4000), today: date, earliest: date,
   categories: categoriesSchema, previous: scopeSchema.partial({ compareStart: true, compareEnd: true, category: true, merchant: true }).optional(),
 }).strict();
 const change = z.object({ name: label, current: money, previous: money, delta: z.number().finite() }).strict();

@@ -58,6 +58,7 @@ sealed interface ChatItem {
         val ids: List<Long>? = null,
         val changePreview: Boolean = false,
         val changeStatus: String? = null,
+        val streaming: Boolean = false,
     ) : ChatItem
     data class Waiting(override val key: String, val time: String, val payments: Int) : ChatItem
     /** Couldn't reach Simplify AI; [question] is kept for Retry. */
@@ -84,7 +85,7 @@ data class AskUiState(
     val canConfirm: Boolean = false,
     val canUndo: Boolean = false,
 ) {
-    val busy: Boolean get() = actionBusy || sending || items.any { it is ChatItem.Waiting }
+    val busy: Boolean get() = actionBusy || sending || items.any { it is ChatItem.Waiting || (it is ChatItem.Answer && it.streaming) }
 }
 
 /** Questions sent from other screens ("Ask Simplify AI about last week"). One-shot. */
@@ -128,6 +129,24 @@ class AskViewModel(
                 _state.update { it.copy(actionBusy = false, actionStatus = "Could not apply this change. Check the latest records and try again.") }
             }
         }
+    }
+
+    private var streamingText: String? = null
+    private var streamingLocal: AskResponse? = null
+
+    private suspend fun streamed(request: com.simplify.app.data.ai.AskRequest, local: AskResponse): AskResponse {
+        if (ai !is com.simplify.app.data.ai.StreamingAskApi) return local.copy(answer = ai.ask(request).answer)
+        streamingText = ""
+        streamingLocal = local
+        publish()
+        var final: AskResponse? = null
+        ai.streamAsk(request).collect { event ->
+            when (event.type) {
+                "delta" -> { streamingText = streamingText.orEmpty() + event.text.orEmpty(); publish() }
+                "done" -> final = local.copy(answer = requireNotNull(event.response).answer)
+            }
+        }
+        return requireNotNull(final)
     }
 
     private var activeTurn: AiChatTurnEntity? = null
@@ -286,11 +305,20 @@ class AskViewModel(
                 var preview: Proposal? = null
                 val result = if (scope == null) ai.ask(request(q)) else {
                     val computed = withContext(Dispatchers.Default) { ledger.run(q, scope, previous) }
-                    if (scope.action != null) {
+                    val specs = scope.actions.orEmpty().ifEmpty { listOfNotNull(scope.action) }
+                    if (specs.isNotEmpty()) {
                         val context = requireNotNull(computed.local.context)
-                        val spec = scope.action
-                        val targets = if (spec.type in listOf("split", "categorize")) context.ids else emptyList()
-                        preview = try { repo.propose(spec, targets, q, ai) }
+                        val targets = if (specs.any { it.type in listOf("split", "categorize") }) context.ids else emptyList()
+                        preview = try {
+                            require(specs.size <= 5)
+                            require(specs.count { it.type == "add" } <= 1)
+                            val proposals = specs.map { spec ->
+                                require(specs.size == 1 || !spec.instruction.isNullOrBlank())
+                                repo.propose(spec, if (spec.type in listOf("split", "categorize")) targets else emptyList(), q, ai)
+                            }
+                            Proposal(com.simplify.app.data.ai.LedgerEdit.Batch(proposals.map { it.edit }),
+                                proposals.mapIndexed { i, item -> "${i + 1}. ${item.description}" }.joinToString("\n\n"), epoch)
+                        }
                         catch (e: CancellationException) { throw e }
                         catch (e: AiException) { throw e }
                         catch (_: Exception) { null }
@@ -298,7 +326,7 @@ class AskViewModel(
                             ?: "No changes made. Specify the transaction, active category and exact amount or due date. For edits, first find 1–50 unsplit, verified expenses. Splits must match one expense exactly."
                         AskResponse(text, null, emptyList(), targets.size, if (targets.isEmpty()) previous else context, changePreview = preview != null)
                     } else if (scope.metric == "saving") computed.local else try {
-                        computed.local.copy(answer = ai.ask(computed.request).answer)
+                        streamed(computed.request, computed.local)
                     } catch (_: AiException) {
                         computed.local
                     }
@@ -319,6 +347,8 @@ class AskViewModel(
                 catch (_: Exception) { /* Keep the unsaved retry on this screen. */ }
                 if (!stored) _state.update { it.copy(input = q, historyError = "Couldn't save your question on this phone. Try again.") }
             } finally {
+                streamingText = null
+                streamingLocal = null
                 activeTurn = null
                 activeJob = null
                 publish()
@@ -342,6 +372,8 @@ class AskViewModel(
             val response = if (turn.status == "complete") LocalAiCodec.answer(turn.responseJson) else null
             listOf(ChatItem.Question("${turn.id}-q", turn.question), when {
                 response != null -> answer(response, turn)
+                turn.id == activeTurn?.id && !streamingText.isNullOrEmpty() ->
+                    answer(requireNotNull(streamingLocal).copy(answer = streamingText!!), turn).copy(streaming = true)
                 turn.id == activeTurn?.id -> ChatItem.Waiting("${turn.id}-waiting", turn.time, turn.payments)
                 else -> ChatItem.Failed("${turn.id}-failed", turn.question, turn.status == "stopped")
             })

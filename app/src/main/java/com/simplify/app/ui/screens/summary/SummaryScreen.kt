@@ -39,7 +39,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplify.app.R
 import com.simplify.app.ui.components.BrandMeta
 import com.simplify.app.ui.components.BrandTopBar
-import com.simplify.app.ui.components.CategorySpendRow
 import com.simplify.app.ui.components.CheckerPanel
 import com.simplify.app.ui.components.EmptySummaryCard
 import com.simplify.app.ui.components.HelpButton
@@ -162,7 +161,13 @@ fun SummaryScreen(
             is SummaryUiState.FirstRun -> {
                 FirstRun(state, actions, onWhatIsAutoLog = { autoLogSheet = true })
                 currentFinding?.let { DetectiveCard(it, actions) }
-                if (state.payments.isNotEmpty()) SpendLog(state, actions.openPayment)
+                if (state.payments.isNotEmpty()) {
+                    SpendLog(state, actions.openPayment)
+                    SectionHeader(stringResource(R.string.summary_where_it_went),
+                        Modifier.padding(top = SimplifyTheme.spacing.xl),
+                        trailing = { SecondaryButton(stringResource(R.string.summary_budget_button), actions.openBudget) })
+                    CategoryShareChart(state.payments, state.selectedMonth)
+                }
             }
         }
         }
@@ -232,18 +237,7 @@ private fun Content(state: SummaryUiState.Content, actions: SummaryActions, thum
         Modifier.padding(top = s.xl),
         trailing = { SecondaryButton(stringResource(R.string.summary_budget_button), actions.openBudget) },
     )
-    Column {
-        state.rows.forEachIndexed { i, row ->
-            CategorySpendRow(
-                category = row.category,
-                amount = row.amount,
-                status = row.status,
-                shareOfSpending = row.shareOfSpending,
-                overByRm = row.overByRm,
-                divider = i < state.rows.lastIndex,
-            )
-        }
-    }
+    CategoryShareChart(state.payments, state.selectedMonth, state.rows)
 
     state.callout?.let { callout ->
         WarningCallout(

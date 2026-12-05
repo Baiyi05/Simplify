@@ -12,6 +12,11 @@ internal suspend fun AccountDao.applyEdit(edit: LedgerEdit): suspend () -> Unit 
         for (row in rows) check(payment(row.id)?.toModel() == row)
     }
     return when (edit) {
+        is LedgerEdit.Batch -> {
+            require(edit.edits.size in 1..5)
+            val inverses = edit.edits.map { applyEdit(it) }
+            suspend { inverses.asReversed().forEach { it() } }
+        }
         is LedgerEdit.Move -> {
             check(edit.category.name in active)
             verify(edit.rows)

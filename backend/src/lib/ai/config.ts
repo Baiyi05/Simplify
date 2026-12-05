@@ -1,11 +1,12 @@
 import "server-only";
+import { configuredKeys } from "./keys";
 
 export function getOpenRouterConfig(kind: "text" | "vision" = "text") {
   const index = process.env.OPEN_ROUTER_KEY_INDEX?.trim() || "1";
   if (!/^(?:[1-9]|1\d|20)$/.test(index)) {
     throw new Error("OPEN_ROUTER_KEY_INDEX must be an integer from 1 to 20.");
   }
-  const apiKey = process.env[`OPEN_ROUTER_KEY_${index}`]?.trim();
+  const apiKey = configuredKeys()[0];
   if (!apiKey) {
     throw new Error(`Missing OPEN_ROUTER_KEY_${index} in server environment.`);
   }

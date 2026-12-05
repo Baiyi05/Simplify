@@ -56,6 +56,32 @@ class ChatLayoutTest {
         store.clear(); SessionStore.signOut(); Accounts.closeCurrent(); session.close()
     }
 
+    @Test fun modelTextAppearsBeforeCompletionAndStopStaysAvailable() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val ai = object : AiApi by FakeAiApi(0), StreamingAskApi {
+            override suspend fun intent(input: IntentInput) = QueryScope(input.today, input.today)
+            override fun streamAsk(request: AskRequest) = kotlinx.coroutines.flow.flow {
+                emit(AskStreamEvent("delta", "Your food spending"))
+                gate.await()
+                emit(AskStreamEvent("delta", " is RM420."))
+                emit(AskStreamEvent("done", response = AskResponse("Your food spending is RM420.", "", emptyList(), 0)))
+            }
+        }
+        lateinit var vm: AskViewModel
+        compose.runOnUiThread { vm = AskViewModel(ai); store.put("stream", vm) }
+        compose.setContent { SimplifyTheme { AskRoute({}, {}, {}, vm) } }
+        compose.onNodeWithContentDescription("Ask about your spending").performTextInput("Explain food")
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(hasText("Your food spending")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Stop response").assertIsEnabled()
+        compose.onNodeWithText("Writing…").assertIsDisplayed()
+        compose.onNodeWithText("Confirm changes", ignoreCase = true).assertDoesNotExist()
+        capture("streaming")
+        compose.runOnUiThread { gate.complete(Unit) }
+        compose.waitUntil(10000) { compose.onAllNodes(hasText("Your food spending is RM420.")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Writing…").assertDoesNotExist()
+    }
+
     @Test fun agentPreviewCanBeConfirmedAndReversedFromChat() {
         val ai = object : AiApi by FakeAiApi(0) {
             override suspend fun intent(input: IntentInput) = QueryScope(input.today, input.today,

@@ -4,6 +4,8 @@ import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -34,9 +36,62 @@ class RealAiApi(
         .followRedirects(false)
         .build(),
     private val offline: () -> Boolean = { false },
-) : AiApi, BatchQuickAdd {
+) : AiApi, BatchQuickAdd, StreamingAskApi {
     private val base = baseUrl.trimEnd('/').plus('/').toHttpUrl()
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+
+    override fun streamAsk(request: AskRequest): kotlinx.coroutines.flow.Flow<AskStreamEvent> =
+        kotlinx.coroutines.flow.callbackFlow {
+            if (offline()) { close(AiException("AI offline")); return@callbackFlow }
+            val json = moshi.adapter(AskRequest::class.java).toJson(request)
+            val call = client.newCall(Request.Builder().url(base.newBuilder().addPathSegment("ask-stream").build())
+                .header("Accept", "text/event-stream").post(json.toRequestBody("application/json; charset=utf-8".toMediaType())).build())
+            val activeResponse = java.util.concurrent.atomic.AtomicReference<Response?>()
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) { close(AiException("AI stream interrupted", e)) }
+                override fun onResponse(call: Call, response: Response) {
+                    activeResponse.set(response)
+                    try {
+                        response.use {
+                            if (!it.isSuccessful || it.header("Content-Type")?.startsWith("text/event-stream") != true)
+                                throw AiException("AI stream unavailable")
+                            val source = it.body?.source() ?: throw AiException("Empty AI stream")
+                            val adapter = moshi.adapter(AskStreamEvent::class.java)
+                            val text = StringBuilder()
+                            var done = false
+                            while (!source.exhausted()) {
+                                val line = source.readUtf8LineStrict(65536)
+                                if (!line.startsWith("data:")) continue
+                                val event = adapter.fromJson(line.substring(5).trim()) ?: throw AiException("Invalid AI stream")
+                                when (event.type) {
+                                    "start" -> Unit
+                                    "delta" -> {
+                                        val delta = event.text ?: throw AiException("Invalid AI stream")
+                                        if (text.length + delta.length > 6000) throw AiException("AI response too long")
+                                        text.append(delta)
+                                        if (trySend(event).isFailure) return
+                                    }
+                                    "done" -> {
+                                        val answer = event.response ?: throw AiException("Invalid AI stream")
+                                        if (answer.answer != text.toString() || answer.answer.isBlank() || answer.based_on < 0 ||
+                                            answer.table.isNotEmpty() || answer.changePreview || answer.context != null)
+                                            throw AiException("Incomplete AI stream")
+                                        trySend(event)
+                                        done = true
+                                    }
+                                    else -> throw AiException("AI stream interrupted")
+                                }
+                                if (done) break
+                            }
+                            if (!done) throw AiException("AI stream interrupted")
+                        }
+                        close()
+                    } catch (e: Exception) { close(if (e is AiException) e else AiException("AI stream interrupted", e)) }
+                    finally { activeResponse.set(null) }
+                }
+            })
+            awaitClose { call.cancel(); activeResponse.getAndSet(null)?.close() }
+        }.buffer(kotlinx.coroutines.channels.Channel.UNLIMITED)
 
     override suspend fun intent(input: IntentInput): QueryScope = postJson("intent", input)
 

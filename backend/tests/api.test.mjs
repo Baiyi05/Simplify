@@ -1,6 +1,8 @@
 import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { intent, ask, insights, quickAdd, parseStatement, parseReceipt } from "../src/lib/api/handlers.ts";
+import { resetKeyPoolForTests, withOpenRouterKey } from "../src/lib/ai/keys.ts";
+import { askStream } from "../src/lib/ai/stream.ts";
 import { statementPdf } from "./fixtures.mjs";
 import { execFileSync } from "node:child_process";
 
@@ -8,7 +10,7 @@ process.env.OPEN_ROUTER_KEY_1 = "test-key-never-sent-to-network";
 process.env.OPEN_ROUTER_KEY_INDEX = "1";
 process.env.OPENROUTER_MODEL = "google/gemini-3.5-flash-lite";
 process.env.OPENROUTER_VISION_MODEL = "google/gemini-3.5-flash-lite";
-afterEach(() => mock.restoreAll());
+afterEach(() => { mock.restoreAll(); resetKeyPoolForTests(); for (let i=2;i<=20;i++) delete process.env[`OPEN_ROUTER_KEY_${i}`]; });
 
 test("agent SDK loads with Lambda-style module detection disabled", () => {
   execFileSync(process.execPath, ["--no-experimental-detect-module", "--input-type=module", "-e", "await import('deepagents')"], {
@@ -186,9 +188,10 @@ test("oversize chunked requests and uploaded files are rejected", async () => {
 test("upstream failures and invalid AI responses are sanitized", async () => {
   mock.method(globalThis, "fetch", async () => Response.json({ error: { message: "secret-key private-finances", code: 401 } }, { status: 401 }));
   const response = await ask(jsonRequest(budget));
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 503);
   assert.doesNotMatch(await response.text(), /secret-key|private-finances/);
   mock.restoreAll();
+  resetKeyPoolForTests();
   provider({ answer: "missing required fields" });
   assert.equal((await ask(jsonRequest(budget))).status, 502);
 });
@@ -298,4 +301,121 @@ test("intent only proposes an allowlisted change and rejects unknown targets", a
 test("intent cannot output SQL or destructive operations", async () => {
   provider({ ...scope, action: { type: "delete", target: null, name: null, amount: null, due: null, parts: [] } });
   assert.equal((await intent(jsonRequest(query))).status, 502);
+});
+test("combined budget and breakfast retain both actions with isolated extraction text", async () => {
+ const actions = [
+ {type:"budget", target:"Food", amount:1200, name:null,due:null,parts:[],instruction:"Set food budget RM1200"},
+ {type:"add", target:null,amount:null,name:null,due:null,parts:[],instruction:"Breakfast today RM10"}
+ ];
+ provider({...scope,action:null,actions});
+ const res=await intent(jsonRequest({...query,multi_action:true,question:"Help me add a 1200 food budget, and breakfast cost 10rm"}));
+ assert.deepEqual((await res.json()).actions,actions);
+ mock.restoreAll();
+ provider({...scope,action:null,actions});
+ const old=await intent(jsonRequest({...query,question:"budget and breakfast"}));
+ assert.equal((await old.json()).action.type,"clarify");
+});
+
+test("structured request switches from key 1 to key 2 on 429 and cools key 1", async () => {
+  process.env.OPEN_ROUTER_KEY_2 = "second-test-key";
+  const used = [];
+  mock.method(globalThis, "fetch", async (_, options) => {
+    used.push(options.headers.Authorization ?? options.headers.authorization);
+    if (used.length === 1) return Response.json({error:{code:429,message:"private"}},{status:429,headers:{"Retry-After":"120"}});
+    return Response.json({id:"ok",choices:[{index:0,finish_reason:"stop",message:{role:"assistant",content:JSON.stringify({answer:"ok",highlight:"",table:[],based_on:1})}}]});
+  });
+  assert.equal((await ask(jsonRequest(budget))).status,200);
+  assert.equal((await ask(jsonRequest(budget))).status,200);
+  assert.deepEqual(used,["Bearer test-key-never-sent-to-network","Bearer second-test-key","Bearer second-test-key"]);
+});
+test("pool skips missing duplicate keys and remembers Retry-After, exhausted keys return 429", async () => {
+  process.env.OPEN_ROUTER_KEY_2=process.env.OPEN_ROUTER_KEY_1;
+  process.env.OPEN_ROUTER_KEY_3="third-test-key";
+  const used=[];
+  const signal=new AbortController().signal;
+  const work=async key=>{used.push(key);throw {status:429,headers:{"Retry-After":"120"}}};
+  await assert.rejects(()=>withOpenRouterKey(signal,work),e=>e.status===429);
+  await assert.rejects(()=>withOpenRouterKey(signal,work),e=>e.status===429);
+  assert.equal(used.length,2);
+  mock.method(Date,"now",()=>Date.parse("2100-01-01T00:00:00Z"));
+  await assert.rejects(()=>withOpenRouterKey(signal,work));
+  assert.equal(used.length,4);
+});
+test("401 and 402 switch key, 400, ordinary 403, network errors and cancelled requests do not",async()=>{
+ for(const status of [401,402,400,403,500,undefined]){
+   resetKeyPoolForTests();
+   process.env.OPEN_ROUTER_KEY_2="second-test-key";
+   let calls=0;
+   const work=async()=>{if(++calls===1)throw {status};return "ok"};
+   if([401,402].includes(status)) assert.equal(await withOpenRouterKey(new AbortController().signal,work),"ok");
+   else await assert.rejects(()=>withOpenRouterKey(new AbortController().signal,work));
+   assert.equal(calls,[401,402].includes(status)?2:1);
+ }
+ const abort=new AbortController();abort.abort();
+ let calls=0;
+ await assert.rejects(()=>withOpenRouterKey(abort.signal,async()=>{calls++}));
+ assert.equal(calls,0);
+});
+
+const aggregate = {...budget,facts:"Food RM420; dates 2026-11-01 through 2026-11-24",records:501,recent:[]};
+function token(text,reason=null){return "data: "+JSON.stringify({choices:[{index:0,delta:{content:text},finish_reason:reason}]})+"\n\n"}
+function upstreamSse(parts){
+ return new Response(parts.join(""),{headers:{"Content-Type":"text/event-stream"}});
+}
+test("stream emits real deltas before provider finishes, preserves Unicode and uses full local count",async()=>{
+ let release;const gate=new Promise(resolve=>{release=resolve});
+ const encoder=new TextEncoder();
+ mock.method(globalThis,"fetch",async(_,options)=>{
+   assert.equal(JSON.parse(options.body).stream,true);
+   return new Response(new ReadableStream({
+     async start(c){
+       const bytes=encoder.encode(": comment\n\n"+token("餐饮")+"data: ");
+       c.enqueue(bytes.slice(0,42));c.enqueue(bytes.slice(42,bytes.length-1));c.enqueue(bytes.slice(bytes.length-1));
+       await gate;
+       c.enqueue(encoder.encode(JSON.stringify({choices:[{delta:{content:" RM420"},finish_reason:"stop"}]})+"\n\ndata: [DONE]\n\n"));c.close();
+     }
+   }),{headers:{"Content-Type":"text/event-stream"}});
+ });
+ const res=await askStream(jsonRequest(aggregate));
+ assert.match(res.headers.get("content-type"),/text\/event-stream/);
+ const reader=res.body.getReader(),decoder=new TextDecoder();let received="";
+ try {
+   for(let i=0;i<5&&!received.includes("delta");i++)received+=decoder.decode((await reader.read()).value);
+   assert.match(received,/餐饮/);
+ } finally {release()}
+ while(true){const {done,value}=await reader.read();if(done)break;received+=decoder.decode(value)}
+ assert.match(received,/"type":"done"/);
+ assert.match(received,/"based_on":501/);
+ assert.match(received,/餐饮 RM420/);
+});
+test("stream retries a failed key before output but never replays after partial output",async()=>{
+ process.env.OPEN_ROUTER_KEY_2="second-test-key";let calls=0;
+ mock.method(globalThis,"fetch",async()=>{
+  if(++calls===1)return Response.json({error:{code:429}},{status:429});
+  return upstreamSse([token("Hello"),token("","stop"),"data: [DONE]\n\n"]);
+ });
+ const res=await askStream(jsonRequest(aggregate));
+ assert.match(await res.text(),/"type":"done"/);assert.equal(calls,2);
+ resetKeyPoolForTests();mock.restoreAll();calls=0;
+ mock.method(globalThis,"fetch",async()=>{
+  calls++;
+  return upstreamSse([token("Partial"),'data: {"error":{"code":429,"message":"secret-key"}}\n\n']);
+ });
+ const interrupted=await (await askStream(jsonRequest(aggregate))).text();
+ assert.match(interrupted,/"type":"error"/);assert.doesNotMatch(interrupted,/"type":"done"|secret-key/);assert.equal(calls,1);
+});
+test("truncated streams never produce done and invalid requests never call provider",async()=>{
+ mock.method(globalThis,"fetch",async()=>upstreamSse([token("Partial")]));
+ const text=await (await askStream(jsonRequest(aggregate))).text();
+ assert.match(text,/"type":"error"/);assert.doesNotMatch(text,/"type":"done"/);
+ mock.restoreAll();mock.method(globalThis,"fetch",()=>{throw Error("must not run")});
+ assert.equal((await askStream(jsonRequest(budget))).status,400);
+});
+test("legacy intent clients receive a single action in the legacy field", async () => {
+  const action = { type: "budget", target: "Food", amount: 1200, name: null, due: null, parts: [] };
+  provider({ ...scope, action: null, actions: [action] });
+  const response = await intent(jsonRequest(query));
+  const result = await response.json();
+  assert.deepEqual(result.action, action);
+  assert.equal(result.actions, undefined);
 });

@@ -12,10 +12,11 @@ import java.time.ZoneOffset
 
 @Keep data class Allocation(val category: String, val amount: Double)
 @Keep data class ActionSpec(val type: String, val target: String? = null, val name: String? = null,
-    val amount: Double? = null, val due: String? = null, val parts: List<Allocation> = emptyList())
+    val amount: Double? = null, val due: String? = null, val parts: List<Allocation> = emptyList(), val instruction: String? = null)
 
 // Never deserialize model output directly into a database command.
 sealed interface LedgerEdit {
+    data class Batch(val edits: List<LedgerEdit>) : LedgerEdit
     data class Move(val rows: List<Payment>, val category: Category) : LedgerEdit
     data class Rule(val merchant: String, val category: Category, val old: Category?) : LedgerEdit
     data class Create(val title: String) : LedgerEdit
@@ -81,7 +82,7 @@ suspend fun AccountRepository.propose(spec: ActionSpec, ids: List<Long>, questio
             LedgerEdit.Split(row, parts) to ("Split ${describe(row)}\n" + parts.joinToString("\n") { "${categoryTitle(it.first)} · RM ${Money.format(it.second)}" })
         }
         "add" -> {
-            val input = QuickAddRequest(question, now().atOffset(ZoneOffset.ofHours(8)).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+            val input = QuickAddRequest(spec.instruction ?: question, now().atOffset(ZoneOffset.ofHours(8)).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                 categories.value.map { CategoryOptionDto(it.id, it.title, !it.archived) })
             val items = if (ai is BatchQuickAdd) ai.drafts(input) else listOf(ai.quickAdd(input))
             require(items.size in 1..20)

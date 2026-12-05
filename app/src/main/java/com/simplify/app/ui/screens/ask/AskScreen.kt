@@ -85,7 +85,7 @@ fun AskRoute(
     LaunchedEffect(viewModel) { AskRequests.events.flow.collect { viewModel.send(it) } }
     // Keep the newest message in view, down to its last line (also when an answer
     // replaces the waiting card).
-    LaunchedEffect(s.conversationId, s.items.lastOrNull()?.key, s.loadingHistory) {
+    LaunchedEffect(s.conversationId, s.items.lastOrNull()?.key, (s.items.lastOrNull() as? ChatItem.Answer)?.text?.length, s.loadingHistory) {
         if (s.loadingHistory) return@LaunchedEffect
         val question = s.items.filterIsInstance<ChatItem.Question>().lastOrNull()?.key
         val shouldScroll = previousConversation != s.conversationId || previousQuestion != question || !list.canScrollForward
@@ -115,7 +115,12 @@ fun AskRoute(
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(s.conversationTitle, style = t.bodySmall, color = c.textSecondary, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                    TextLinkButton(stringResource(R.string.ask_last_week), openLastWeek)
+                    SecondaryButton(
+                        stringResource(R.string.ask_last_week) + " ›",
+                        openLastWeek,
+                        Modifier.testTag("last-week-button"),
+                        height = 44.dp,
+                    )
                 }
                 DashedDivider()
             }
@@ -175,7 +180,8 @@ fun AskRoute(
                         if (item.changePreview && item.key != s.actionKey) {
                             Text(item.changeStatus ?: "Preview expired. Send the request again to review it.", style = t.bodySmall, color = c.textSecondary)
                         }
-                        if (!item.changePreview) FlowRow(
+                        if (item.streaming) Text("Writing…", style = t.meta, color = c.textSecondary)
+                        if (!item.changePreview && !item.streaming) FlowRow(
                             Modifier.fillMaxWidth().padding(top = if (item.table.isEmpty()) 8.dp else 0.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             itemVerticalAlignment = Alignment.CenterVertically,

@@ -55,7 +55,14 @@ class AccountRepository internal constructor(
     private val scope: CoroutineScope,
 ) {
     private val dao = db.dao()
-    private val catalogueSeeded = runBlocking(Dispatchers.IO) { dao.seedCategories(defaultCategories()) }
+    private val catalogueSeeded = runBlocking(Dispatchers.IO) {
+        db.withTransaction {
+            val existing = dao.categories()
+            dao.seedCategories(defaultCategories().filter { candidate ->
+                existing.none { it.id == candidate.id || it.nameKey == candidate.nameKey }
+            }.take((100 - existing.size).coerceAtLeast(0)))
+        }
+    }
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     val categories = dao.observeCategories().stateIn(scope, SharingStarted.Eagerly,
         runBlocking(Dispatchers.IO) { dao.categories() })
@@ -520,7 +527,14 @@ class AccountRepository internal constructor(
         fun defaultCategories() = Category.entries.mapIndexed { i, c ->
             val title = listOf("Food & mamak", "Grab & transit", "Toll & parking", "Shopping", "Bills", "Other")[i]
             CategoryEntity(c.name, title, title.lowercase(java.util.Locale.ROOT), c.name)
-        }
+        } + extraCategories()
+        private fun extraCategories() = listOf(
+            Triple("Groceries", "Groceries", "Shopping"), Triple("Coffee", "Coffee & drinks", "Food"),
+            Triple("Healthcare", "Healthcare", "Bills"), Triple("Education", "Education", "Other"),
+            Triple("Entertainment", "Entertainment", "Shopping"), Triple("Pets", "Pets", "Other"),
+            Triple("Travel", "Travel", "Transport"), Triple("PersonalCare", "Personal care", "Shopping"),
+        ).map { (id, title, icon) -> CategoryEntity(id, title, title.lowercase(java.util.Locale.ROOT), icon) }
+
         fun nextBillDate(date: LocalDate, anchorDay: Int, months: Int): LocalDate {
             val next = YearMonth.from(date).plusMonths(months.toLong())
             return next.atDay(anchorDay.coerceIn(1, next.lengthOfMonth()))
