@@ -70,6 +70,12 @@ fun RealAutoLogSetupRoute(onBack: () -> Unit, onDone: () -> Unit) {
         SectionHeader(if (status.access) "1. Notification access · Allowed" else "1. Allow notification access")
         if (!status.access) {
             SecondaryButton("Allow access", { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, Modifier.fillMaxWidth().padding(top = 8.dp))
+            // Sideloaded apps (Android 13+) get "restricted settings": the access switch is greyed out until allowed.
+            OneLineText("Switch greyed out? App info → ⋮ → Allow restricted settings", t.bodySmall, c.textSecondary,
+                Modifier.fillMaxWidth().padding(top = 8.dp))
+            SecondaryButton("Open app info", {
+                open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)))
+            }, Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         if (session.userId != null) ToggleRow("2. Auto-save expenses", status.enabled, { if (status.access) enable(it) else open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             supporting = if (status.enabled) "On for this account" else "Off", divider = true)
