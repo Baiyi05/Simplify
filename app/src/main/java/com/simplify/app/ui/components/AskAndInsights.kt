@@ -141,7 +141,7 @@ fun AnswerTable(rows: List<TableRow>, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(r.label, style = SimplifyTheme.type.bodySmall, color = c.text)
+                Text(r.label, modifier = Modifier.weight(1f).padding(end = 8.dp), style = SimplifyTheme.type.bodySmall, color = c.text)
                 Text(r.value, style = SimplifyTheme.type.amount, color = c.text)
             }
         }

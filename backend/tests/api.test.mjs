@@ -1,6 +1,6 @@
 import { test, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { ask, insights, quickAdd, parseStatement, parseReceipt } from "../src/lib/api/handlers.ts";
+import { intent, ask, insights, quickAdd, parseStatement, parseReceipt } from "../src/lib/api/handlers.ts";
 import { statementPdf } from "./fixtures.mjs";
 import { execFileSync } from "node:child_process";
 
@@ -250,4 +250,52 @@ test("unset budget does not create a zero-budget remaining allowance", async () 
   const response = await ask(jsonRequest({ ...budget, budget: 0, budget_set: false,
     by_category: [{ category: "Food", spent: 12.5, limit: 0, limit_set: false }] }));
   assert.equal(response.status, 200);
+});
+
+const scope = { start: "2026-11-01", end: "2026-11-24", compareStart: null, compareEnd: null,
+  category: "Food", merchant: null, days: "all", metric: "spend", selectedOnly: false };
+const query = { question: "只算周末", today: "2026-11-24", earliest: "2026-09-01", categories: [], previous: scope };
+test("follow-up sends structured filters without chat messages or row identifiers", async () => {
+  provider({ ...scope, days: "weekend" }, body => assert.deepEqual(JSON.parse(body.messages.at(-1).content), query));
+  assert.equal((await (await intent(jsonRequest(query))).json()).days, "weekend");
+  assert.equal((await intent(jsonRequest({ ...query, previous: { ...scope, ids: [42] } }))).status, 400);
+});
+test("invalid or half-specified date comparisons are rejected", async () => {
+  provider({ ...scope, compareEnd: "2026-10-01" });
+  assert.equal((await intent(jsonRequest(query))).status, 502);
+});
+test("aggregate answer uses full local count even without recent rows", async () => {
+  provider({ answer: "Result", based_on: 0, highlight: "", table: [] });
+  const result = await ask(jsonRequest({ ...budget, recent: [], facts: "Food RM 420", records: 501 }));
+  assert.equal((await result.json()).based_on, 501);
+});
+test("batch preserves order, type, and repeated purchases", async () => {
+  const item = { amount: 6.5, merchant: "Breakfast", when: "2026-11-24T10:00:00+08:00", category: "Food", note: "", missing: [], kind: "Expense" };
+  const items = [item, item, { ...item, kind: "Income", amount: 100 }, { ...item, kind: "Transfer", amount: 20 }];
+  provider({ items });
+  const res = await quickAdd(jsonRequest({ batch: true, text: "four items", now: item.when }));
+  assert.deepEqual(await res.json(), { items });
+});
+test("comparison is available even when this week has no rows", async () => {
+  const comparison = { current: 0, previous: 50, payments: 0, previousPayments: 2,
+    categories: [{ name: "Food", current: 0, previous: 50, delta: -50 }], merchants: [], largest: [], month: "2026-11", monthSpent: 50 };
+  const notes = [{ category: "Food", text: "No entries this week" }];
+  provider({ notes }, body => assert.deepEqual(JSON.parse(body.messages.at(-1).content).comparison, comparison));
+  const res = await insights(jsonRequest({ week_start: "2026-11-16", transactions: [], comparison }));
+  assert.deepEqual(await res.json(), { notes });
+});
+
+test("intent only proposes an allowlisted change and rejects unknown targets", async () => {
+  const action = { type: "categorize", target: "Shopping", name: null, amount: null, due: null, parts: [] };
+  provider({ ...scope, selectedOnly: true, action });
+  const response = await intent(jsonRequest({ ...query, question: "把刚才那些改成购物" }));
+  assert.deepEqual((await response.json()).action, action);
+  mock.restoreAll();
+  provider({ ...scope, action: { ...action, target: "not_in_catalogue" } });
+  assert.equal((await intent(jsonRequest(query))).status, 502);
+});
+
+test("intent cannot output SQL or destructive operations", async () => {
+  provider({ ...scope, action: { type: "delete", target: null, name: null, amount: null, due: null, parts: [] } });
+  assert.equal((await intent(jsonRequest(query))).status, 502);
 });

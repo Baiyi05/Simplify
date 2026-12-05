@@ -1,6 +1,11 @@
 package com.simplify.app.ui.screens.ask
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
+import com.simplify.app.ui.components.ReceiptSheet
+import com.simplify.app.ui.components.PrimaryButton
+import com.simplify.app.ui.components.SecondaryButton
+import com.simplify.app.util.Money
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -50,7 +55,6 @@ import com.simplify.app.ui.components.AiWaitingCard
 import com.simplify.app.ui.components.AnswerTable
 import com.simplify.app.ui.components.ChatComposer
 import com.simplify.app.ui.components.LazyScreenScaffold
-import com.simplify.app.ui.components.OneLineText
 import com.simplify.app.ui.components.TextLinkButton
 import com.simplify.app.ui.components.UserBubble
 import com.simplify.app.ui.components.WarningCallout
@@ -65,12 +69,14 @@ fun AskRoute(
     openSpending: () -> Unit,
     bottomBar: @Composable () -> Unit,
     viewModel: AskViewModel = viewModel(),
+    openPayment: ((Long) -> Unit)? = null,
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
     val list = rememberLazyListState()
     val reduced = SimplifyTheme.motion.reduced
+    var evidence by remember(s.conversationId) { mutableStateOf<Set<Long>?>(null) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var previousConversation by remember { mutableStateOf<String?>(null) }
     var previousQuestion by remember { mutableStateOf<String?>(null) }
@@ -157,17 +163,30 @@ fun AskRoute(
                     is ChatItem.Answer -> AiAnswerCard(item.time) {
                         SelectionContainer { Text(aiAnswerText(item.text, item.highlight), style = t.body.copy(lineHeight = t.bodySmall.lineHeight), color = c.text) }
                         if (item.table.isNotEmpty()) AnswerTable(item.table)
-                        // One line when it fits (design); on narrow phones the link drops below.
-                        FlowRow(
+                        if (item.key == s.actionKey) {
+                            s.actionStatus?.let { Text(it, style = t.bodySmall, color = c.textSecondary) }
+                            if (s.canConfirm) {
+                                PrimaryButton("Confirm changes", { viewModel.applyAction() }, Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !s.busy)
+                                SecondaryButton("Cancel", viewModel::cancelAction, Modifier.fillMaxWidth().padding(top = 10.dp))
+                            }
+                            if (s.canUndo) SecondaryButton("Undo", { viewModel.applyAction(true) }, Modifier.fillMaxWidth(), enabled = !s.busy)
+                            if (s.actionBusy) Text("Saving…", style = t.meta)
+                        }
+                        if (item.changePreview && item.key != s.actionKey) {
+                            Text(item.changeStatus ?: "Preview expired. Send the request again to review it.", style = t.bodySmall, color = c.textSecondary)
+                        }
+                        if (!item.changePreview) FlowRow(
                             Modifier.fillMaxWidth().padding(top = if (item.table.isEmpty()) 8.dp else 0.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OneLineText(
+                            Text(
                                 stringResource(R.string.ask_based_on, item.basedOn, item.monthName),
-                                t.amountSmall.copy(fontWeight = t.meta.fontWeight), c.textSecondary,
+                                style = t.amountSmall.copy(fontWeight = t.meta.fontWeight), color = c.textSecondary,
                             )
-                            TextLinkButton(stringResource(R.string.ask_see_payments), openSpending, chevron = true)
+                            TextLinkButton(stringResource(R.string.ask_see_payments), {
+                                if (item.ids == null || openPayment == null) openSpending() else evidence = item.ids.toSet()
+                            }, chevron = true)
                         }
                     }
                     is ChatItem.Waiting -> AiWaitingCard(
@@ -180,6 +199,22 @@ fun AskRoute(
                         actionLabel = stringResource(R.string.ask_retry),
                         onAction = { viewModel.retry(item.key) },
                     )
+                }
+            }
+        }
+    }
+    evidence?.let { ids ->
+        val payments by viewModel.payments.collectAsStateWithLifecycle()
+        val matches = remember(ids, payments) { payments.filter { it.id in ids } }
+        ReceiptSheet({ evidence = null }) {
+            Text("Matching records · ${matches.size}", style = t.dialogTitle)
+            Text("Current values. Deleted records are omitted.", style = t.bodySmall)
+            LazyColumn {
+                items(matches, key = { it.id }) { p ->
+                    Column(Modifier.fillMaxWidth().clickable { evidence = null; openPayment?.invoke(p.id) }.padding(vertical = 10.dp)) {
+                        Text("${p.merchant} · RM ${Money.format(p.amountSen)}", style = t.amountSmall)
+                        Text("${p.time.toLocalDate()} · ${p.kind}", style = t.bodySmall)
+                    }
                 }
             }
         }

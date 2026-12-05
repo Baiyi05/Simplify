@@ -1,5 +1,10 @@
 package com.simplify.app.ui.screens.spending
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.simplify.app.ui.components.ReceiptSheet
+import com.simplify.app.ui.components.SecondaryButton
+import com.simplify.app.ui.components.categoryLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +61,7 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
     val s by viewModel.state.collectAsStateWithLifecycle()
     val t = SimplifyTheme.type
     val c = SimplifyTheme.colors
+    var review by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) { viewModel.done.flow.collect { onSaved() } }
 
@@ -64,11 +70,12 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
         bottomBar = {
             BottomActionBar {
                 PrimaryButton(
-                    if (s.canSave) stringResource(R.string.quick_save, Money.format(s.amountSen!!))
+                    if (s.drafts.isNotEmpty()) "${s.drafts.size} ${if (s.drafts.size == 1) "transaction" else "transactions"} · Review & Save"
+                    else if (s.canSave) stringResource(R.string.quick_save, Money.format(s.amountSen!!))
                     else stringResource(R.string.quick_add_amount),
-                    viewModel::save,
+                    { if (s.drafts.isNotEmpty()) review = true else viewModel.save() },
                     Modifier.weight(1f),
-                    enabled = s.canSave,
+                    enabled = s.canSave || (s.drafts.isNotEmpty() && !s.saving),
                 )
             }
         },
@@ -105,6 +112,17 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
             )
         }
 
+        if (s.drafts.isNotEmpty()) {
+            SectionHeader("Review transactions · tap to edit", Modifier.padding(top = 12.dp))
+            s.reviewed.forEachIndexed { i, draft ->
+                val value = parseSen(draft.amount)?.let { "RM " + Money.format(it) } ?: "Amount needed"
+                PickerField("${if (i == s.index) "✓ " else ""}${i+1}. ${draft.merchant.ifBlank { "Payment" }} · $value",
+                    { viewModel.selectDraft(i) }, "Edit transaction ${i+1}", Modifier.padding(top = 6.dp), emphasis = i == s.index)
+            }
+            Text("Editing ${s.index + 1} of ${s.drafts.size}. Changing the original text replaces all drafts.",
+                style = t.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = 8.dp))
+            if (s.drafts.size > 1) SecondaryButton("Remove this transaction", viewModel::removeDraft, Modifier.fillMaxWidth())
+        }
         SectionHeader(stringResource(R.string.quick_details), Modifier.padding(top = 16.dp))
         PaymentKindChips(s.kind, viewModel::onKind)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -139,6 +157,19 @@ fun QuickAddRoute(onBack: () -> Unit, onSaved: () -> Unit, viewModel: QuickAddVi
         Spacer(Modifier.height(16.dp))
     }
 
+    if (review && s.drafts.isNotEmpty()) ReceiptSheet({ review = false }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Review before saving", style = t.dialogTitle)
+            s.reviewed.forEachIndexed { i, d ->
+                val amount = parseSen(d.amount)?.let { "RM " + Money.format(it) } ?: "Amount needed"
+                Text("${i+1}. ${d.merchant.ifBlank { d.note.ifBlank { "Payment" } }} · $amount", style = t.amountSmall)
+                Text("${d.kind.name} · ${categoryLabel(d.category)} · ${formatWhen(d.time)}", style = t.bodySmall)
+                SecondaryButton("Edit transaction ${i+1}", { viewModel.selectDraft(i); review = false }, Modifier.fillMaxWidth())
+            }
+            if (!s.canSave) Text("Enter a valid amount for each transaction.", color = c.destructive)
+            PrimaryButton("Confirm & save all", { review = false; viewModel.save() }, Modifier.fillMaxWidth(), enabled = s.canSave)
+        }
+    }
     if (picking) {
         DateTimePickerDialogs(s.time, onPicked = { viewModel.onPicked(it); picking = false }, onDismiss = { picking = false })
     }

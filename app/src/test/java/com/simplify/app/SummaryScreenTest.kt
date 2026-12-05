@@ -46,6 +46,27 @@ class SummaryScreenTest {
         store.clear(); SessionStore.signOut(); Accounts.closeCurrent(); session.close()
     }
 
+    @Test fun detectiveOpensTheActualPurchase() {
+        val repo = Accounts.current
+        val now = repo.now()
+        runBlocking {
+            repo.addConfirmed(Payment(0, "Cafe A", 500, Category.Food, now.minusDays(8)))
+            repo.addConfirmed(Payment(0, "Cafe B", 2000, Category.Food, now))
+        }
+        var opened: Long? = null
+        lateinit var vm: SummaryViewModel
+        compose.runOnUiThread { vm = SummaryViewModel(); store.put("detective", vm) }
+        compose.setContent { SimplifyTheme {
+            SummaryRoute(SummaryActions({}, {}, {}, {}, {}, {}, { opened = it }), {}, vm)
+        } }
+        compose.waitUntil(10000) { compose.onAllNodes(hasText("RM 15.00 more", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        capture("detective")
+        compose.onNodeWithText("See changes & records").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Cafe B · RM 20.00", substring = true)).performScrollTo().performClick()
+        assertEquals(repo.payments.value.first { it.merchant == "Cafe B" }.id, opened)
+    }
+
     @Test fun countAndLogUpdateWithoutBudgetAndMonthPickerShowsHistoricalPayments() {
         val repo = Accounts.current
         val month = repo.currentMonth()

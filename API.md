@@ -1,25 +1,44 @@
 # Simplify AI API (v0)
-All five endpoints accept an optional account category catalogue. JSON requests use
+The five original endpoints accept an optional account category catalogue. The intent endpoint requires the catalogue. JSON requests use
 `categories: [{"id":"custom_<uuid>","name":"Pet care","enabled":true}]`; receipt/PDF
 multipart requests use an optional `categories` JSON text field alongside the file.
 Maximum 100 unique IDs (1–80 letters/digits/underscore/hyphen), names 1–40 characters.
 Category values in transactions and AI results are stable IDs, not display names.
 Without a catalogue, the six built-in IDs remain the default. Disabled categories
 may appear in historical analysis but cannot be assigned by AI to new transactions.
-The client sends expense transactions only for spending/budget analysis; income and
-internal transfers are kept locally and excluded from spending totals.
+Spending excludes income and internal transfers. Net queries can include aggregate
+income. Transaction IDs, action confirmation, undo state and chat history stay on the device.
 
 Base URL: BuildConfig.AI_BASE_URL. All JSON. The app stores everything in SQLite (Room);
 the backend is stateless — every request carries the data it needs.
 Never send wallet ID, phone number or full notification text.
 
+POST /intent (query planning and change proposals)
+Send question, today, earliest, categories and optional previous scope. The inclusive
+scope has start/end, compareStart/compareEnd, category, merchant, days
+(all/weekend/weekday), metric (spend/income/net/saving/months/visits/dayTypes/overview)
+and selectedOnly. The phone supplies prior IDs locally and validates the result.
+An optional action may propose add, categorize, rule, category, budget, bill or split.
+Unknown or ambiguous edits require clarification. There is no remote write endpoint.
+The user must confirm the preview. The app rechecks affected records transactionally
+and refuses stale confirmations and destructive undo after later edits.
+
 POST /ask (Ask AI)
+New Android versions send facts and records with recent=[] after querying the full
+account on the phone. Facts can contain totals, grouping labels, comparison deltas,
+largest expenses and possible outliers. The model supplies narrative only. The phone
+renders amounts and linked rows. The original request remains valid.
 req: {"question":"Can I afford a RM 150 concert ticket?","month":"2026-11","budget":1200,"spent":842.60,"days_left":6,
       "by_category":[{"category":"Food","spent":312.40,"limit":400}],
       "recent":[{"date":"2026-11-24","merchant":"Mamak Ali Corner","amount":6.50,"category":"Food"}]}
 res: {"answer":"Tight, but yes. ...","highlight":"about RM 17","table":[{"label":"Food & mamak","value":312.40}],"based_on":46}
 
 POST /insights (Last week)
+Optional comparison contains current/previous totals and counts, category/merchant
+changes, largest and unusual payments, month, monthSpent and optional budget.
+Totals include all matching rows. The transaction sample is capped at 100.
+Unusual flags require five prior payments, at least 3x the prior median and RM20
+above it. They are prompts to review recorded spending.
 req: {"week_start":"2026-11-16","transactions":[...same shape as recent...]}
 res: {"notes":[{"category":"Toll","text":"Toll on 20 Nov: RM 28.80"}]}
 
@@ -41,6 +60,9 @@ POST /parse-receipt (multipart "image", payment screenshot)
 res: {"date":"...","merchant":"...","amount":0,"category":"..."}
 
 POST /quick-add ("Say it like a text")
+With batch=true returns {items:[...]} containing 1–20 drafts, each with the fields
+below and kind (Expense/Income/Transfer). Missing amounts block confirmation.
+Omit batch for the original single-item contract.
 req: {"text":"teh tarik + roti canai 6.50 at mamak this morning","now":"2026-11-24T10:00:00+08:00"}
 res: {"amount":6.50,"merchant":"Mamak","when":"2026-11-24T08:42:00+08:00","category":"Food","note":"teh tarik + roti canai","missing":[]}
 

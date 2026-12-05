@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.ai.AiApi
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
+import com.simplify.app.data.ai.comparedWeek
+import com.simplify.app.data.ai.CategoryOptionDto
 import com.simplify.app.data.ai.AiRequestBuilder
 import com.simplify.app.data.ai.InsightsRequest
 import com.simplify.app.data.repo.AccountRepository
@@ -94,20 +96,23 @@ class InsightsViewModel(
 
     init {
         viewModelScope.launch {
-            kotlinx.coroutines.flow.combine(repo.expenses, repo.categories) { payments, _ -> AiRequestBuilder.insights(start, payments) }.distinctUntilChanged().collect { load(it) }
+            kotlinx.coroutines.flow.combine(repo.expenses, repo.categories, repo.budgets) { payments, categories, budgets ->
+                comparedWeek(start, payments, budgets, categories.map { CategoryOptionDto(it.id, it.title, !it.archived) })
+            }.distinctUntilChanged().collect { load(it) }
         }
         // The numbers and bars follow every change to the payments.
         viewModelScope.launch { repo.expenses.collect { p -> _state.update { it.copy(week = WeekMath.numbers(p, start)) } } }
     }
 
     fun retry() {
-        load(AiRequestBuilder.insights(start, repo.expenses.value))
+        load(comparedWeek(start, repo.expenses.value, repo.budgets.value, repo.categories.value.map { CategoryOptionDto(it.id, it.title, !it.archived) }))
     }
 
     private fun load(request: InsightsRequest) {
         loadJob?.cancel()
-        _state.update { it.copy(failed = false, notes = if (request.transactions.isEmpty()) emptyList() else null) }
-        if (request.transactions.isEmpty()) return
+        val empty = request.transactions.isEmpty() && (request.comparison?.previous ?: 0.0) == 0.0
+        _state.update { it.copy(failed = false, notes = if (empty) emptyList() else null) }
+        if (empty) return
         val epoch = repo.aiEpoch
         loadJob = viewModelScope.launch {
             try {
@@ -118,7 +123,7 @@ class InsightsViewModel(
                 ensureActive()
                 if (repo.aiEpoch != epoch) return@launch
                 _state.update { s ->
-                    s.copy(notes = r.notes.map { n -> Note(repo.resolveCategory(n.category) ?: Category.Other, n.text) })
+                    s.copy(notes = r.notes.map { n -> Note(repo.categories.value.firstOrNull { it.id == n.category }?.let { Category(it.id) } ?: Category.Other, n.text) })
                 }
             } catch (e: AiException) {
                 _state.update { it.copy(failed = true) }

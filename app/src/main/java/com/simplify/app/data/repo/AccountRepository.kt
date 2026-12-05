@@ -445,6 +445,32 @@ class AccountRepository internal constructor(
     suspend fun setAlertAt80Confirmed(on: Boolean) { submit { dao.putSettings((dao.settings() ?: AccountSettingsEntity()).copy(alertAt80 = on)) }.await() }
     suspend fun setSundaySummaryConfirmed(on: Boolean) { submit { dao.putSettings((dao.settings() ?: AccountSettingsEntity()).copy(sundaySummary = on)) }.await() }
 
+    suspend fun confirmProposal(proposal: com.simplify.app.data.ai.Proposal, turnId: String? = null): suspend () -> Unit {
+        suspend fun mark(expected: String?, next: String) {
+            if (turnId == null) return
+            val turn = requireNotNull(dao.chatTurn(turnId))
+            val response = requireNotNull(LocalAiCodec.answer(turn.responseJson))
+            check(response.changePreview && response.changeStatus == expected)
+            check(dao.updateChatTurn(turnId, "complete", LocalAiCodec.encode(response.copy(changeStatus = next))) == 1)
+        }
+        val inverse = submit {
+            check(aiEpoch == proposal.epoch && Accounts.isCurrent(this))
+            db.withTransaction {
+                mark(null, "Saved on this device.")
+                dao.applyEdit(proposal.edit)
+            }
+        }.await()
+        return {
+            submit {
+                check(aiEpoch == proposal.epoch && Accounts.isCurrent(this))
+                db.withTransaction {
+                    mark("Saved on this device.", "Undone.")
+                    inverse()
+                }
+            }.await()
+        }
+    }
+
     // ---- Whole account ----
 
     /** Settings › Delete all my data: this account only. */

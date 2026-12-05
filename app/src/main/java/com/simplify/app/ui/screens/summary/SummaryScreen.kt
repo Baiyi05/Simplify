@@ -85,7 +85,8 @@ fun SummaryRoute(
     viewModel: SummaryViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    SummaryScreen(state, actions, bottomBar, onSelectMonth = viewModel::selectMonth)
+    val finding by viewModel.detective.collectAsStateWithLifecycle()
+    SummaryScreen(state, actions, bottomBar, onSelectMonth = viewModel::selectMonth, finding = finding)
 }
 
 @Composable
@@ -94,6 +95,7 @@ fun SummaryScreen(
     actions: SummaryActions,
     bottomBar: @Composable () -> Unit,
     onSelectMonth: (YearMonth) -> Unit,
+    finding: SpendingFinding? = null,
 ) {
     val c = SimplifyTheme.colors
     val t = SimplifyTheme.type
@@ -154,10 +156,12 @@ fun SummaryScreen(
             SecondaryButton(stringResource(R.string.summary_month_button), { monthSheet = true })
         }
 
+        val currentFinding = finding?.takeIf { YearMonth.from(it.end) == state.selectedMonth }
         when (state) {
-            is SummaryUiState.Content -> Content(state, actions, thumpToken)
+            is SummaryUiState.Content -> Content(state, actions, thumpToken, currentFinding)
             is SummaryUiState.FirstRun -> {
                 FirstRun(state, actions, onWhatIsAutoLog = { autoLogSheet = true })
+                currentFinding?.let { DetectiveCard(it, actions) }
                 if (state.payments.isNotEmpty()) SpendLog(state, actions.openPayment)
             }
         }
@@ -210,7 +214,7 @@ fun SummaryScreen(
 }
 
 @Composable
-private fun Content(state: SummaryUiState.Content, actions: SummaryActions, thumpToken: Int) {
+private fun Content(state: SummaryUiState.Content, actions: SummaryActions, thumpToken: Int, finding: SpendingFinding?) {
     val s = SimplifyTheme.spacing
     SpentSummaryCard(
         title = stringResource(R.string.summary_spent_in, state.monthName),
@@ -220,6 +224,7 @@ private fun Content(state: SummaryUiState.Content, actions: SummaryActions, thum
         modifier = Modifier.printsOut(),
         thumpToken = thumpToken,
     )
+    finding?.let { DetectiveCard(it, actions) }
     SpendLog(state, actions.openPayment)
 
     SectionHeader(

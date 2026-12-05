@@ -56,6 +56,30 @@ class ChatLayoutTest {
         store.clear(); SessionStore.signOut(); Accounts.closeCurrent(); session.close()
     }
 
+    @Test fun agentPreviewCanBeConfirmedAndReversedFromChat() {
+        val ai = object : AiApi by FakeAiApi(0) {
+            override suspend fun intent(input: IntentInput) = QueryScope(input.today, input.today,
+                action = ActionSpec("budget", "Food", amount = 150.0))
+        }
+        lateinit var vm: AskViewModel
+        compose.runOnUiThread { vm = AskViewModel(ai); store.put("agent", vm) }
+        compose.setContent { SimplifyTheme { AskRoute({}, {}, {}, vm) } }
+        compose.onNodeWithContentDescription("Ask about your spending").performTextInput("Set Food budget RM150")
+        compose.onNodeWithContentDescription("Send").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodes(hasText("Confirm changes", ignoreCase = true) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        val repo = Accounts.current
+        fun limit() = repo.budgets.value.forMonth(repo.currentMonth()).limit(com.simplify.app.data.model.Category.Food)
+        assertEquals(null, limit())
+        capture("agent-preview")
+        compose.onNodeWithText("Confirm changes", ignoreCase = true).performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(hasText("Undo")).fetchSemanticsNodes().isNotEmpty() && limit() == 15000L }
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitUntil(10000) { compose.onAllNodes(hasText("Undone.")).fetchSemanticsNodes().isNotEmpty() && limit() == null }
+    }
+
     @Test fun mobileComposerAndHistoryOpenSavedConversationsWithoutRequestingAi() {
         var calls = 0
         val ai = object : AiApi by FakeAiApi(0) {

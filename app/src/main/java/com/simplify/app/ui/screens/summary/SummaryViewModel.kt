@@ -102,6 +102,11 @@ sealed interface SummaryUiState {
 class SummaryViewModel(private val repo: AccountRepository = Accounts.current) : ViewModel() {
     private val selectedMonth = MutableStateFlow(repo.currentMonth())
 
+    val detective = combine(repo.expenses, selectedMonth, repo.budgets, repo.categories) { p, month, budgets, cats ->
+        val end = month.atEndOfMonth().coerceAtMost(repo.today())
+        detectSpending(p, end, budgets, cats.map { com.simplify.app.data.ai.CategoryOptionDto(it.id, it.title, !it.archived) })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Live: any payment or budget change anywhere shows here at once. */
     val state: StateFlow<SummaryUiState> =
         combine(repo.expenses, repo.budgets, selectedMonth) { p, b, m -> SummaryStateFactory.build(p, b, m, repo.today()) }

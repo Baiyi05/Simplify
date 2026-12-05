@@ -84,10 +84,19 @@ private object Routes {
 }
 
 /** Switch tab the standard way: one copy of each tab, its scroll and state kept. */
-fun NavController.openTab(tab: Tab) = navigate(tab.route) {
-    popUpTo(graph.findStartDestination().id) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+fun NavController.openTab(tab: Tab) {
+    val root = graph.findStartDestination().id
+    if (tab == Tab.Summary) {
+        // Summary is already on the stack. Restoring its saved state can reopen
+        // the Spending destination just popped after a payment edit.
+        popBackStack(root, inclusive = false, saveState = currentDestination?.let(::isTab) == true)
+        return
+    }
+    navigate(tab.route) {
+        popUpTo(root) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 /**
@@ -254,6 +263,7 @@ private fun SimplifyNavGraph() {
             AskRoute(
                 openLastWeek = { nav.navigate(Routes.lastWeek(Tab.Ask)) },
                 openSpending = { nav.openTab(Tab.Spending) },
+                openPayment = { nav.navigate(Routes.payment(it)) },
                 bottomBar = { bar(Tab.Ask) },
             )
         } }

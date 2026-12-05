@@ -30,14 +30,18 @@ data class AskRequest(
     val recent: List<TransactionDto>,
     val budget_set: Boolean = true,
     val categories: List<CategoryOptionDto> = currentCategoryOptions(),
+    val facts: String? = null,
+    val records: Int? = null,
 )
 @Keep
 data class TableRowDto(val label: String, val value: Double)
 @Keep
-data class AskResponse(val answer: String, val highlight: String?, val table: List<TableRowDto>, val based_on: Int)
+data class AskResponse(val answer: String, val highlight: String?, val table: List<TableRowDto>, val based_on: Int,
+    val context: LedgerContext? = null, val changePreview: Boolean = false, val changeStatus: String? = null)
 
 @Keep
-data class InsightsRequest(val week_start: String, val transactions: List<TransactionDto>, val categories: List<CategoryOptionDto> = currentCategoryOptions())
+data class InsightsRequest(val week_start: String, val transactions: List<TransactionDto>, val categories: List<CategoryOptionDto> = currentCategoryOptions(),
+    val comparison: WeekComparison? = null)
 @Keep
 data class InsightNoteDto(val category: String, val text: String)
 @Keep
@@ -55,7 +59,7 @@ data class ParseStatementRequest(val text: String, val categories: List<Category
 data class ParseReceiptResponse(val date: String?, val merchant: String?, val amount: Double?, val category: String?)
 
 @Keep
-data class QuickAddRequest(val text: String, val now: String, val categories: List<CategoryOptionDto> = currentCategoryOptions())
+data class QuickAddRequest(val text: String, val now: String, val categories: List<CategoryOptionDto> = currentCategoryOptions(), val batch: Boolean? = null)
 @Keep
 data class QuickAddResponse(
     val amount: Double?,
@@ -64,12 +68,20 @@ data class QuickAddResponse(
     val category: String?,
     val note: String?,
     val missing: List<String>,
+    val kind: String = "Expense",
 )
 
 /** HTTP 4xx/5xx or no connection. Screens show "Couldn't reach Simplify AI" / "Couldn't read file". */
 class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+@Keep data class QuickBatch(val items: List<QuickAddResponse>)
+
+interface BatchQuickAdd {
+    suspend fun drafts(request: QuickAddRequest): List<QuickAddResponse>
+}
+
 interface AiApi {
+    suspend fun intent(input: IntentInput): QueryScope? = null
     suspend fun ask(request: AskRequest): AskResponse
     suspend fun insights(request: InsightsRequest): InsightsResponse
     /**

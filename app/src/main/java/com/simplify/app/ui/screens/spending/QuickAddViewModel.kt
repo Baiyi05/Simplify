@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.ai.AiApi
 import com.simplify.app.data.ai.AiApiProvider
-import com.simplify.app.data.ai.AiException
+import com.simplify.app.data.ai.BatchQuickAdd
 import com.simplify.app.data.ai.QuickAddRequest
 import com.simplify.app.data.repo.AccountRepository
 import com.simplify.app.data.repo.Accounts
@@ -16,6 +16,7 @@ import com.simplify.app.ui.screens.add.QuickAddPrefill
 import com.simplify.app.util.Money
 import com.simplify.app.util.OneShotEvents
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +31,17 @@ import java.time.ZoneOffset
 
 enum class DateChoice { Today, Yesterday, Picked }
 
-private enum class Field { Amount, Merchant, Time, Note, Category }
+private enum class Field { Amount, Merchant, Time, Note, Category, Kind }
+
+data class QuickDraft(val amount: String, val merchant: String, val time: LocalDateTime,
+    val note: String, val category: Category, val kind: PaymentKind) {
+    fun payment() = Payment(0, merchant.trim().ifBlank { note.trim().take(240).ifBlank { "Payment" } },
+        requireNotNull(parseSen(amount)), category, time, note.trim(), PaymentSource.Manual, kind)
+}
 
 data class QuickAddUiState(
+    val drafts: List<QuickDraft> = emptyList(),
+    val index: Int = 0,
     val text: String = "",
     val reading: Boolean = false,
     /** The AI read the text but found no amount: red notice, REQUIRED tag, red field. */
@@ -51,7 +60,19 @@ data class QuickAddUiState(
     val kind: PaymentKind = PaymentKind.Expense,
 ) {
     val amountSen: Long? = parseSen(amount)
-    val canSave: Boolean = amountSen != null && amountSen > 0 && !reading && !saving
+    val reviewed get() = drafts.mapIndexed { i, draft ->
+        if (i == index) QuickDraft(amount, merchant, time, note, category, kind) else draft
+    }
+    val canSave get() = amountSen != null && !reading && !saving && reviewed.all { parseSen(it.amount) != null }
+    fun edit(items: List<QuickDraft>, i: Int) = items[i].let { d ->
+        copy(drafts = items, index = i, amount = d.amount, merchant = d.merchant, time = d.time,
+            note = d.note, category = d.category, kind = d.kind, noAmountFound = parseSen(d.amount) == null,
+            guessedFrom = null, dateChoice = when (d.time.toLocalDate()) {
+                QuickAddViewModel.now().toLocalDate() -> DateChoice.Today
+                QuickAddViewModel.now().toLocalDate().minusDays(1) -> DateChoice.Yesterday
+                else -> DateChoice.Picked
+            })
+    }
     val showAmountError: Boolean = noAmountFound && amountSen == null
 }
 
@@ -82,7 +103,7 @@ class QuickAddViewModel(
         // Opened from "Choose screenshot": start from what the AI read off the receipt.
         QuickAddPrefill.take()?.let { p ->
             source = p.source
-            touched += listOf(Field.Merchant, Field.Category, Field.Time) + if (p.amountSen != null) listOf(Field.Amount) else emptyList()
+            touched += listOf(Field.Merchant, Field.Category, Field.Time, Field.Kind, Field.Note) + if (p.amountSen != null) listOf(Field.Amount) else emptyList()
             _state.update { s ->
                 s.copy(
                     merchant = p.merchant,
@@ -98,9 +119,13 @@ class QuickAddViewModel(
     }
 
     fun onText(raw: String) {
+        if (_state.value.saving) return
+        if (_state.value.drafts.isNotEmpty()) touched.clear()
         val text = raw.take(4000)
         _state.update {
             it.copy(
+                drafts = emptyList(), index = 0,
+                kind = if (Field.Kind in touched) it.kind else PaymentKind.Expense,
                 text = text, reading = text.isNotBlank(), readFailed = false, noAmountFound = false,
                 amount = if (Field.Amount in touched) it.amount else "",
                 merchant = if (Field.Merchant in touched) it.merchant else "",
@@ -120,21 +145,35 @@ class QuickAddViewModel(
             delay(600) // wait until typing pauses
             _state.update { it.copy(reading = true, readFailed = false) }
             try {
-                val r = ai.quickAdd(QuickAddRequest(text, now().atOffset(MYT).toString()))
+                val input = QuickAddRequest(text, now().atOffset(MYT).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                val items = if (ai is BatchQuickAdd) ai.drafts(input) else listOf(ai.quickAdd(input))
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                require(items.size in 1..20)
+                val r = items.first()
                 _state.update { s ->
-                    val time = r.`when`?.let { OffsetDateTime.parse(it).toLocalDateTime() } ?: s.time
+                    val drafts = if (items.size == 1) emptyList() else items.map { item ->
+                        val merchant = item.merchant.orEmpty()
+                        QuickDraft(if ("amount" in item.missing) "" else item.amount?.let {
+                            Money.format(BigDecimal.valueOf(it).movePointRight(2).longValueExact())
+                        }.orEmpty(), merchant, item.`when`?.let { OffsetDateTime.parse(it).withOffsetSameInstant(MYT).toLocalDateTime() } ?: s.time,
+                            item.note.orEmpty(), repo.categoryRuleFor(merchant)?.let { repo.resolveCategory(it.name) }
+                                ?: repo.resolveCategory(item.category) ?: Category.Other, PaymentKind.valueOf(item.kind))
+                    }
+                    val time = r.`when`?.let { OffsetDateTime.parse(it).withOffsetSameInstant(MYT).toLocalDateTime() } ?: s.time
                     s.copy(
+                        drafts = drafts, index = 0,
+                        kind = if (Field.Kind in touched) s.kind else PaymentKind.valueOf(r.kind),
                         reading = false,
                         noAmountFound = "amount" in r.missing,
                         amount = if (Field.Amount in touched) s.amount
-                        else r.amount?.let { Money.format(BigDecimal(it.toString()).movePointRight(2).toLong()) }.orEmpty(),
+                        else r.amount?.takeUnless { "amount" in r.missing }?.let { Money.format(BigDecimal.valueOf(it).movePointRight(2).longValueExact()) }.orEmpty(),
                         merchant = if (Field.Merchant in touched) s.merchant else r.merchant ?: s.merchant,
                         time = if (Field.Time in touched) s.time else time,
                         dateChoice = if (Field.Time in touched) s.dateChoice else choiceFor(time),
                         guessedFrom = if (Field.Time in touched) null else guessedPhrase(text),
                         note = if (Field.Note in touched) s.note else r.note ?: s.note,
                         category = if (Field.Category in touched) s.category
-                        else repo.categoryRuleFor(r.merchant ?: s.merchant)
+                        else repo.categoryRuleFor(r.merchant ?: s.merchant)?.let { repo.resolveCategory(it.name) }
                             ?: r.category?.let { name -> repo.resolveCategory(name) } ?: s.category,
                     )
                 }
@@ -149,7 +188,18 @@ class QuickAddViewModel(
     fun onMerchant(v: String) { touched += Field.Merchant; _state.update { it.copy(merchant = v) } }
     fun onNote(v: String) { touched += Field.Note; _state.update { it.copy(note = v) } }
     fun onCategory(c: Category) { touched += Field.Category; _state.update { it.copy(category = c) } }
-    fun onKind(kind: PaymentKind) { _state.update { it.copy(kind = kind) } }
+    fun onKind(kind: PaymentKind) { touched += Field.Kind; _state.update { it.copy(kind = kind) } }
+
+    fun selectDraft(index: Int) = _state.update { s ->
+        if (s.saving || index !in s.drafts.indices) s else s.edit(s.reviewed, index)
+    }
+
+    fun removeDraft() = _state.update { s ->
+        if (s.saving || s.drafts.size < 2) s else {
+            val rest = s.reviewed.filterIndexed { i, _ -> i != s.index }
+            s.edit(rest, s.index.coerceAtMost(rest.lastIndex))
+        }
+    }
 
     fun onDateChoice(choice: DateChoice) {
         touched += Field.Time
@@ -181,19 +231,25 @@ class QuickAddViewModel(
         _state.update { it.copy(saving = true, saveFailed = false) }
         viewModelScope.launch {
             try {
-                val undo = repo.addConfirmed(
-                    Payment(
-                        id = 0,
-                        merchant = s.merchant.trim().ifBlank { s.note.trim().ifBlank { "Payment" } },
-                        amountSen = sen,
-                        category = s.category,
-                        time = s.time,
-                        note = s.note.trim(),
-                        source = source,
-                        kind = s.kind,
+                if (s.drafts.isNotEmpty()) {
+                    val payments = s.reviewed.map { it.payment() }
+                    val undo = repo.addAllConfirmed(payments)
+                    SpendingToasts.imported(repo, payments.size, payments.map { it.category }.distinct().size, undo)
+                } else {
+                    val undo = repo.addConfirmed(
+                        Payment(
+                            id = 0,
+                            merchant = s.merchant.trim().ifBlank { s.note.trim().ifBlank { "Payment" } },
+                            amountSen = sen,
+                            category = s.category,
+                            time = s.time,
+                            note = s.note.trim(),
+                            source = source,
+                            kind = s.kind,
+                        )
                     )
-                )
-                SpendingToasts.saved(repo, Money.format(sen), s.category, undo)
+                    SpendingToasts.saved(repo, Money.format(sen), s.category, undo)
+                }
                 _state.update { it.copy(saving = false) }
                 done.send(Unit)
             } catch (error: CancellationException) {

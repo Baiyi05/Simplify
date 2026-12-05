@@ -61,6 +61,125 @@ class LocalAiPersistenceTest {
     @Before fun setup() { Dispatchers.setMain(dispatcher); open(); SessionStore.signedIn("Same name", uid) }
     @After fun teardown() { closeScreens(); SessionStore.signOut(); Accounts.closeCurrent(); Dispatchers.resetMain() }
 
+    @Test fun batchEditsAndRemovalSaveOnlyOnConfirmation() = runBlocking {
+        val api = object : AiApi by FakeAiApi(0), BatchQuickAdd {
+            override suspend fun drafts(request: QuickAddRequest): List<QuickAddResponse> {
+                val food = QuickAddResponse(6.50, "Breakfast", null, "Food", "", emptyList())
+                return listOf(food, food.copy(merchant = "Lunch", amount = 12.0),
+                    food.copy(merchant = "Grab", amount = 18.0), food.copy(merchant = "Allowance", amount = 100.0, kind = "Income"))
+            }
+        }
+        val repo = Accounts.current
+        val vm = keep(com.simplify.app.ui.screens.spending.QuickAddViewModel(api))
+        vm.onText("早餐6.5 午餐12 Grab18 收到100")
+        dispatcher.scheduler.advanceTimeBy(601)
+        assertEquals(4, vm.state.value.reviewed.size)
+        vm.selectDraft(1)
+        vm.onAmount("")
+        assertFalse(vm.state.value.canSave)
+        vm.onAmount("13")
+        vm.selectDraft(2)
+        vm.removeDraft()
+        assertTrue(repo.payments.value.isEmpty())
+        vm.save()
+        vm.save()
+        val saved = repo.payments.await { it.size == 3 }
+        assertEquals(1950L, saved.filter { it.kind == PaymentKind.Expense }.sumOf { it.amountSen })
+        assertEquals(10000L, saved.single { it.kind == PaymentKind.Income }.amountSen)
+    }
+
+    @Test fun chatScopesStayWithConversationAcrossRestart() = runBlocking {
+        val api = object : AiApi by FakeAiApi(0) {
+            override suspend fun intent(input: IntentInput): QueryScope {
+                assertNull(input.previous)
+                return QueryScope(input.today.substring(0, 8) + "01", input.today, category = "Food")
+            }
+            override suspend fun ask(request: AskRequest): AskResponse = reply
+        }
+        val vm = keep(AskViewModel(api))
+        vm.send("吃饭")
+        vm.state.await { !it.busy && it.items.any { item -> item is ChatItem.Answer } }
+        restart()
+        val restored = keep(AskViewModel(api))
+        restored.send("那上个月呢？")
+        restored.state.await { !it.busy && it.items.filterIsInstance<ChatItem.Answer>().size == 2 }
+        restored.send("只算周末。")
+        restored.state.await { !it.busy && it.items.filterIsInstance<ChatItem.Answer>().size == 3 }
+        val turns = Accounts.current.conversationSnapshot(restored.state.value.conversationId!!, 3)
+        val scope = LocalAiCodec.answer(turns.last().responseJson)!!.context!!.scope
+        assertEquals("Food", scope.category)
+        assertEquals("weekend", scope.days)
+        assertNotNull(scope.compareStart)
+        restored.newConversation()
+        restored.send("新问题")
+        restored.state.await { !it.busy && it.items.any { item -> item is ChatItem.Answer } }
+        Unit
+    }
+
+    @Test fun agentRequiresConfirmationAndUndoDoesNotOverwriteLaterChanges() = runBlocking {
+        val repo = Accounts.current
+        repo.addConfirmed(Payment(0, "Grab", 1200, Category.Food, repo.now(), source = PaymentSource.Manual))
+        val original = repo.payments.await { it.size == 1 }.single()
+        val api = object : AiApi by FakeAiApi(0) {
+            override suspend fun intent(input: IntentInput) = QueryScope(input.today, input.today,
+                merchant = "Grab", action = ActionSpec("categorize", "Transport"))
+        }
+        val vm = keep(AskViewModel(api))
+        vm.send("Move Grab to transport")
+        vm.state.await { it.canConfirm && !it.busy && it.items.any { item -> item is ChatItem.Answer } }
+        assertEquals(original, repo.payments.value.single())
+        vm.cancelAction()
+        vm.applyAction()
+        assertEquals(original, repo.payments.value.single())
+        vm.send("Move Grab to transport")
+        vm.state.await { it.canConfirm && !it.busy && it.items.filterIsInstance<ChatItem.Answer>().size == 2 }
+        vm.applyAction()
+        vm.applyAction()
+        vm.state.await { it.canUndo }
+        repo.payments.await { it.single().category == Category.Transport }
+        vm.applyAction(true)
+        repo.payments.await { it.single() == original }
+        val proposal = repo.propose(ActionSpec("categorize", "Bills"), listOf(original.id), "", api)
+        repo.updateConfirmed(original.copy(amountSen = 2000), false, false)
+        assertTrue(runCatching { repo.confirmProposal(proposal) }.isFailure)
+        repo.payments.await { it.single().amountSen == 2000L }
+        val move = repo.propose(ActionSpec("categorize", "Bills"), listOf(original.id), "", api)
+        val undo = repo.confirmProposal(move)
+        repo.updateConfirmed(original.copy(amountSen = 3000), false, false)
+        assertTrue(runCatching { undo() }.isFailure)
+    }
+
+    @Test fun agentCreatesAndReversesCategoryBudgetRuleBillAndSplit() = runBlocking {
+        val repo = Accounts.current
+        val api = FakeAiApi(0)
+        suspend fun apply(spec: ActionSpec, ids: List<Long> = emptyList()) =
+            repo.confirmProposal(repo.propose(spec, ids, "test", api))
+        val categoryUndo = apply(ActionSpec("category", name = "Pets"))
+        val pets = repo.categories.await { list -> list.any { it.title == "Pets" } }.first { it.title == "Pets" }
+        categoryUndo()
+        repo.categories.await { list -> list.none { it.id == pets.id } }
+        val month = repo.currentMonth()
+        val undo = apply(ActionSpec("budget", "Food", amount = 150.0))
+        repo.budgets.await { it.forMonth(month).limit(Category.Food) == 15000L }
+        undo()
+        repo.budgets.await { it.forMonth(month).limit(Category.Food) == null }
+        val rule = apply(ActionSpec("rule", "Food", name = "Cafe"))
+        rule()
+        val bill = apply(ActionSpec("bill", "Bills", "Phone", 40.0, repo.today().toString()))
+        repo.templates.await { it.singleOrNull()?.amountSen == 4000L }
+        bill()
+        repo.templates.await { it.isEmpty() }
+        repo.addConfirmed(Payment(0, "Market", 10000, Category.Other, repo.now()))
+        val original = repo.payments.await { it.size == 1 }.single()
+        val split = ActionSpec("split", parts = listOf(Allocation("Food", 70.0), Allocation("Shopping", 30.0)))
+        val merge = apply(split, listOf(original.id))
+        val parts = repo.payments.await { it.size == 2 }
+        assertEquals(10000L, parts.sumOf { it.amountSen })
+        merge()
+        repo.payments.await { it.singleOrNull() == original }
+        Unit
+    }
+
     @Test fun askAnswersSurviveRestartAndOpeningNeverCallsAi() = runBlocking {
         var calls = 0
         val ai = object : AiApi by FakeAiApi(0) {

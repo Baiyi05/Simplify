@@ -15,6 +15,8 @@ interface AccountDao {
     @Query("SELECT * FROM categories ORDER BY rowid") suspend fun categories(): List<CategoryEntity>
     @Upsert suspend fun putCategory(category: CategoryEntity)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun seedCategories(categories: List<CategoryEntity>)
+    @Query("DELETE FROM category_limits WHERE category = :id AND limitSen IS NULL") suspend fun deleteEmptyLimits(id: String)
+    @Query("DELETE FROM categories WHERE id = :id") suspend fun deleteUnusedCategory(id: String)
     @Query("DELETE FROM categories") suspend fun clearCategories()
     @Query("SELECT * FROM payment_templates ORDER BY intervalMonths DESC, nextDate, title") fun observeTemplates(): Flow<List<PaymentTemplateEntity>>
     @Query("SELECT * FROM payment_templates ORDER BY nextDate") suspend fun templates(): List<PaymentTemplateEntity>
@@ -51,6 +53,7 @@ interface AccountDao {
     @Query("DELETE FROM notification_captures") suspend fun clearCaptures()
     @Query("SELECT * FROM ai_chat_turns ORDER BY rowid DESC LIMIT 200") fun observeChatHistory(): Flow<List<AiChatTurnEntity>>
     @Query("SELECT * FROM ai_chat_turns ORDER BY rowid DESC LIMIT 200") suspend fun chatHistory(): List<AiChatTurnEntity>
+    @Query("SELECT * FROM ai_chat_turns WHERE id = :id") suspend fun chatTurn(id: String): AiChatTurnEntity?
     @Insert suspend fun insertChatTurn(turn: AiChatTurnEntity)
     @androidx.room.Update suspend fun updateChat(turn: AiChatTurnEntity): Int
     @Query("UPDATE ai_chat_turns SET status = :status, responseJson = :response WHERE id = :id")

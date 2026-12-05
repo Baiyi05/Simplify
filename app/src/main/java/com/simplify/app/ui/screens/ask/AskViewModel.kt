@@ -3,6 +3,12 @@ package com.simplify.app.ui.screens.ask
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplify.app.data.ai.AiApi
+import com.simplify.app.data.ai.CategoryOptionDto
+import com.simplify.app.data.ai.LedgerQuery
+import com.simplify.app.data.ai.QueryScope
+import com.simplify.app.data.ai.Proposal
+import com.simplify.app.data.ai.propose
+import kotlinx.coroutines.Dispatchers
 import com.simplify.app.data.ai.AiApiProvider
 import com.simplify.app.data.ai.AiException
 import com.simplify.app.data.ai.AiRequestBuilder
@@ -49,6 +55,9 @@ sealed interface ChatItem {
         val table: List<TableRow>,
         val basedOn: Int,
         val monthName: String,
+        val ids: List<Long>? = null,
+        val changePreview: Boolean = false,
+        val changeStatus: String? = null,
     ) : ChatItem
     data class Waiting(override val key: String, val time: String, val payments: Int) : ChatItem
     /** Couldn't reach Simplify AI; [question] is kept for Retry. */
@@ -69,8 +78,13 @@ data class AskUiState(
     val historyError: String? = null,
     val loadingHistory: Boolean = false,
     val canLoadEarlier: Boolean = false,
+    val actionKey: String? = null,
+    val actionStatus: String? = null,
+    val actionBusy: Boolean = false,
+    val canConfirm: Boolean = false,
+    val canUndo: Boolean = false,
 ) {
-    val busy: Boolean get() = sending || items.any { it is ChatItem.Waiting }
+    val busy: Boolean get() = actionBusy || sending || items.any { it is ChatItem.Waiting }
 }
 
 /** Questions sent from other screens ("Ask Simplify AI about last week"). One-shot. */
@@ -84,6 +98,38 @@ class AskViewModel(
     private val repo: AccountRepository = Accounts.current,
 ) : ViewModel() {
     private data class Selection(val id: String?, val limit: Int = 100)
+    private var proposal: Proposal? = null
+    private var undo: (suspend () -> Unit)? = null
+    val payments get() = repo.payments
+
+    fun cancelAction() {
+        if (_state.value.actionBusy) return
+        proposal = null
+        _state.update { it.copy(canConfirm = false, actionStatus = "Cancelled. No changes made.") }
+    }
+
+    fun applyAction(reverse: Boolean = false) {
+        val state = _state.value
+        if (state.actionBusy || state.busy || (if (reverse) !state.canUndo else !state.canConfirm)) return
+        val key = state.actionKey ?: return
+        if (state.items.none { it.key == key }) return
+        val pending = proposal
+        val inverse = undo
+        proposal = null
+        undo = null
+        _state.update { it.copy(actionBusy = true, canConfirm = false, canUndo = false) }
+        viewModelScope.launch {
+            try {
+                if (reverse) requireNotNull(inverse).invoke() else undo = repo.confirmProposal(requireNotNull(pending), key.removeSuffix("-answer"))
+                _state.update { it.copy(actionBusy = false, canUndo = !reverse,
+                    actionStatus = if (reverse) "Undone." else "Saved on this device.") }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                _state.update { it.copy(actionBusy = false, actionStatus = "Could not apply this change. Check the latest records and try again.") }
+            }
+        }
+    }
+
     private var activeTurn: AiChatTurnEntity? = null
     private var activeJob: Job? = null
     private val selection = MutableStateFlow(Selection(repo.conversations.value.firstOrNull()?.id))
@@ -92,14 +138,14 @@ class AskViewModel(
     private var rows = selection.value.id?.let { repo.conversationSnapshot(it, 100) }.orEmpty()
 
     /** Restores local history. Opening or switching a conversation never calls Simplify AI. */
-    private val _state = MutableStateFlow(AskUiState(historyItems(rows), hasPayments = repo.expenses.value.isNotEmpty(),
+    private val _state = MutableStateFlow(AskUiState(historyItems(rows), hasPayments = repo.payments.value.isNotEmpty(),
         conversationId = selection.value.id, conversationTitle = repo.conversations.value.firstOrNull()?.title ?: "New conversation",
         conversations = repo.conversations.value, history = repo.conversations.value,
         canLoadEarlier = (repo.conversations.value.firstOrNull()?.turnCount ?: 0) > rows.size))
     val state: StateFlow<AskUiState> = _state.asStateFlow()
 
     init {
-        viewModelScope.launch { repo.expenses.collect { p -> _state.update { it.copy(hasPayments = p.isNotEmpty()) } } }
+        viewModelScope.launch { repo.payments.collect { p -> _state.update { it.copy(hasPayments = p.isNotEmpty()) } } }
         viewModelScope.launch {
             selection.collectLatest { selected ->
                 if (selected.id == null) { rows = emptyList(); publish(); return@collectLatest }
@@ -139,7 +185,10 @@ class AskViewModel(
         if (_state.value.conversations.any { it.id == id }) select(id)
     }
     private fun select(id: String?) {
-        if (id == selection.value.id) return
+        if (id == selection.value.id || _state.value.actionBusy) return
+        proposal = null
+        undo = null
+        _state.update { it.copy(actionKey = null, canUndo = false, canConfirm = false, actionStatus = null) }
         drafts[selection.value.id ?: "new"] = _state.value.input
         rows = emptyList()
         _state.update { it.copy(input = drafts[id ?: "new"].orEmpty(), historyError = null, loadingHistory = id != null) }
@@ -196,13 +245,20 @@ class AskViewModel(
     }
 
     private fun ask(q: String, retry: AiChatTurnEntity? = null) {
-        val request = request(q)
+        if (_state.value.actionBusy) return
+        if (_state.value.canConfirm) cancelAction()
+        val priorRows = if (retry == null) rows else rows.takeWhile { it.id != retry.id }
+        val previous = priorRows.lastOrNull { it.status == "complete" && it.conversationId == selection.value.id }
+            ?.let { LocalAiCodec.answer(it.responseJson)?.context }
+        val today = repo.today()
+        val catalogue = repo.categories.value.map { CategoryOptionDto(it.id, it.title, !it.archived) }
+        val ledger = LedgerQuery(today, repo.payments.value, repo.budgets.value, repo.templates.value, catalogue)
         val epoch = repo.aiEpoch
         val id = selection.value.id ?: UUID.randomUUID().toString()
         val turn = AiChatTurnEntity(retry?.id ?: UUID.randomUUID().toString(), q, now(),
             AiRequestBuilder.weekStart(q)?.let { "$it – ${it.plusDays(6)}" }
                 ?: repo.currentMonth().month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH).uppercase(Locale.ENGLISH),
-            request.recent.size, "pending", conversationId = id, createdAtMillis = retry?.createdAtMillis ?: System.currentTimeMillis())
+            repo.payments.value.size, "pending", conversationId = id, createdAtMillis = retry?.createdAtMillis ?: System.currentTimeMillis())
         activeTurn = turn
         selection.value = selection.value.copy(id = id)
         _state.update { it.copy(historyError = null) }
@@ -213,8 +269,46 @@ class AskViewModel(
                 if (retry == null) repo.beginChat(turn, epoch)
                 else if (!repo.retryChat(turn, epoch)) return@launch
                 stored = true
-                val result = ai.ask(request)
-                repo.finishChat(turn.id, "complete", LocalAiCodec.encode(result), epoch)
+                val week = AiRequestBuilder.weekStart(q)
+                val scope = when {
+                    week != null -> QueryScope(week.toString(), week.plusDays(6).toString(),
+                        week.minusWeeks(1).toString(), week.minusDays(1).toString(), metric = "overview")
+                    q.equals("How much can I save this month?", true) ->
+                        QueryScope(today.withDayOfMonth(1).toString(), today.toString(), metric = "saving")
+                    previous != null && q.trimEnd('?', '？', '.', '。').lowercase() in listOf("只算周末", "only weekends", "weekends only") ->
+                        previous.scope.copy(days = "weekend")
+                    previous != null && q.trimEnd('?', '？', '.', '。').lowercase() in listOf("那上个月呢", "上个月呢", "what about last month") ->
+                        previous.scope.copy(start = today.withDayOfMonth(1).minusMonths(1).toString(),
+                            end = today.withDayOfMonth(1).minusDays(1).toString(), compareStart = previous.scope.start,
+                            compareEnd = previous.scope.end, selectedOnly = false)
+                    else -> ai.intent(withContext(Dispatchers.Default) { ledger.input(q, previous) })
+                }
+                var preview: Proposal? = null
+                val result = if (scope == null) ai.ask(request(q)) else {
+                    val computed = withContext(Dispatchers.Default) { ledger.run(q, scope, previous) }
+                    if (scope.action != null) {
+                        val context = requireNotNull(computed.local.context)
+                        val spec = scope.action
+                        val targets = if (spec.type in listOf("split", "categorize")) context.ids else emptyList()
+                        preview = try { repo.propose(spec, targets, q, ai) }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: AiException) { throw e }
+                        catch (_: Exception) { null }
+                        val text = preview?.let { "Change preview · confirmation required\n" + it.description }
+                            ?: "No changes made. Specify the transaction, active category and exact amount or due date. For edits, first find 1–50 unsplit, verified expenses. Splits must match one expense exactly."
+                        AskResponse(text, null, emptyList(), targets.size, if (targets.isEmpty()) previous else context, changePreview = preview != null)
+                    } else if (scope.metric == "saving") computed.local else try {
+                        computed.local.copy(answer = ai.ask(computed.request).answer)
+                    } catch (_: AiException) {
+                        computed.local
+                    }
+                }
+                if (repo.finishChat(turn.id, "complete", LocalAiCodec.encode(result), epoch) &&
+                    selection.value.id == id && preview != null) {
+                    proposal = preview
+                    undo = null
+                    _state.update { it.copy(actionKey = turn.id + "-answer", actionStatus = null, canConfirm = true, canUndo = false) }
+                }
             } catch (e: CancellationException) {
                 withContext(NonCancellable) { runCatching { repo.interruptChat(turn.id, epoch) } }
                 rows = rows.map { if (it.id == turn.id && it.status == "pending") it.copy(status = "stopped") else it }
@@ -260,7 +354,12 @@ class AskViewModel(
         highlight = r.highlight,
         table = r.table.map { TableRow(it.label, Money.format(BigDecimal(it.value.toString()).movePointRight(2).toLong())) },
         basedOn = r.based_on,
-        monthName = turn.monthName,
+        ids = r.context?.ids,
+        changePreview = r.changePreview,
+        changeStatus = r.changeStatus,
+        monthName = r.context?.scope?.let {
+            "${it.start} – ${it.end}" + (if (it.compareStart != null) " / ${it.compareStart} – ${it.compareEnd}" else "")
+        } ?: turn.monthName,
     )
 
     /** The account's payments and this month's budget, as they are now. */

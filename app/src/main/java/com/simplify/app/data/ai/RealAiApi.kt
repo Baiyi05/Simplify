@@ -34,9 +34,20 @@ class RealAiApi(
         .followRedirects(false)
         .build(),
     private val offline: () -> Boolean = { false },
-) : AiApi {
+) : AiApi, BatchQuickAdd {
     private val base = baseUrl.trimEnd('/').plus('/').toHttpUrl()
     private val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+
+    override suspend fun intent(input: IntentInput): QueryScope = postJson("intent", input)
+
+    override suspend fun drafts(request: QuickAddRequest): List<QuickAddResponse> {
+        val items = postJson<QuickAddRequest, QuickBatch>("quick-add", request.copy(batch = true)).items
+        if (items.size !in 1..20) throw AiException("Invalid draft count")
+        return items.map { item ->
+            if (item.kind !in listOf("Expense", "Income", "Transfer")) throw AiException("Invalid transaction type")
+            checked(item)
+        }
+    }
 
     override suspend fun ask(request: AskRequest): AskResponse =
         postJson<AskRequest, AskResponse>("ask", request).also { response ->
@@ -47,7 +58,10 @@ class RealAiApi(
     override suspend fun insights(request: InsightsRequest): InsightsResponse = postJson("insights", request)
 
     override suspend fun quickAdd(request: QuickAddRequest): QuickAddResponse {
-        val response = postJson<QuickAddRequest, QuickAddResponse>("quick-add", request)
+        return checked(postJson("quick-add", request))
+    }
+
+    private fun checked(response: QuickAddResponse): QuickAddResponse {
         validateAmount(response.amount)
         response.`when`?.let { value ->
             try { OffsetDateTime.parse(value) }
